@@ -101,10 +101,13 @@ test('访客二维码三态切换与大屏状态实时转发', () => {
 
   p.relayDom({ zi: 0, path: [1], op: 'attr', name: 'class', value: 'is-active' });
   p.relayIframe({ fi: 0, op: 'click', path: [0], rx: 0.5, ry: 0.5 });
+  p.relayMedia({ mi: 0, paused: false, currentTime: 12.5, playbackRate: 1.25, muted: false, volume: 0.8, seek: true });
   assert.equal(p.domSyncMap.size, 1);
-  assert.equal(liveEvents.length, 1);
-  assert.equal(liveEvents[0][0], 'dom');
+  assert.equal(p.mediaSyncMap.size, 1);
+  assert.equal(liveEvents.length, 3);
+  assert.deepEqual(liveEvents.map(([ev]) => ev), ['dom', 'iframe', 'media']);
   assert.equal(audienceMsgs.some(([ch]) => ch === 'stage:iframe-sync'), true);
+  assert.equal(audienceMsgs.some(([ch]) => ch === 'stage:media-sync'), true);
 });
 
 test('computePlayTargets：单屏默认窗口模式，双屏默认观众投外接屏，热插拔改变屏幕数时自动切回智能默认', () => {

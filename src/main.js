@@ -413,7 +413,9 @@ ipcMain.on('stage:typing', (e, on) => { if (presentation) presentation.setTyping
 ipcMain.on('stage:lb-sync', (e, msg) => { if (fromPresenter(e) && msg && typeof msg === 'object') presentation.relayLb(msg); });
 ipcMain.on('stage:dom-sync', (e, msg) => { if (fromPresenter(e) && msg && typeof msg === 'object') presentation.relayDom(msg); });
 ipcMain.on('stage:iframe-sync', (e, msg) => { if (fromPresenter(e) && msg && typeof msg === 'object') presentation.relayIframe(msg); });
+ipcMain.on('stage:media-sync', (e, msg) => { if (fromPresenter(e) && msg && typeof msg === 'object') presentation.relayMedia(msg); });
 ipcMain.on('stage:dom-sync-ready', (e) => { if (presentation && presentation.audience && !presentation.audience.isDestroyed() && e.sender === presentation.audience.webContents) presentation.requestDomSync(); });
+ipcMain.on('stage:media-sync-ready', (e) => { if (presentation && presentation.audience && !presentation.audience.isDestroyed() && e.sender === presentation.audience.webContents) presentation.requestMediaSync(); });
 ipcMain.on('stage:lightbox', (e, on) => { if (presentation) presentation.setLightbox(e.sender, on); });
 ipcMain.on('stage:overlay', (e, on) => { if (fromPresenter(e)) presentation.overlay = !!on; });
 // 投屏光标：放映窗口同步读取当前设置；稿库面板保存后，下次创建窗口立即生效

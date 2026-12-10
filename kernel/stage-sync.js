@@ -290,6 +290,137 @@
     }
   }
 
+  function mediaElsOf(doc) {
+    return doc ? Array.from(doc.querySelectorAll('#slides video, #slides audio')) : [];
+  }
+
+  function applyMediaSync(doc, m) {
+    if (!doc || !m || typeof m !== 'object' || typeof m.mi !== 'number') return false;
+    const el = mediaElsOf(doc)[m.mi];
+    if (!el) return false;
+    if (typeof m.playbackRate === 'number' && Number.isFinite(m.playbackRate) && el.playbackRate !== m.playbackRate) {
+      try { el.playbackRate = m.playbackRate; } catch (e) {}
+    }
+    if (typeof m.muted === 'boolean' && el.muted !== m.muted) {
+      try { el.muted = m.muted; } catch (e) {}
+    }
+    if (typeof m.volume === 'number' && Number.isFinite(m.volume) && Math.abs((el.volume ?? 1) - m.volume) > 0.02) {
+      try { el.volume = Math.max(0, Math.min(1, m.volume)); } catch (e) {}
+    }
+    if (typeof m.currentTime === 'number' && Number.isFinite(m.currentTime)) {
+      const drift = Math.abs((el.currentTime || 0) - m.currentTime);
+      if (m.seek || drift > 0.35) {
+        try { el.currentTime = m.currentTime; } catch (e) {}
+      }
+    }
+    if (m.paused === true) {
+      if (!el.paused && typeof el.pause === 'function') el.pause();
+    } else if (m.paused === false) {
+      if (el.paused && typeof el.play === 'function') {
+        const p = el.play();
+        if (p && typeof p.catch === 'function') {
+          p.catch(() => {
+            try { el.muted = true; const p2 = el.play(); if (p2 && p2.catch) p2.catch(() => {}); } catch (e) {}
+          });
+        }
+      }
+    }
+    return true;
+  }
+
+  function resolveFrameNode(doc, path, hint, rx, ry) {
+    if (!doc || !doc.body) return null;
+    if (hint && hint.id) {
+      const byId = doc.getElementById(hint.id);
+      if (byId) return byId;
+    }
+    let cur = doc.body;
+    if (Array.isArray(path)) {
+      for (const i of path) {
+        cur = cur && cur.children ? cur.children[i] : null;
+        if (!cur) break;
+      }
+    } else cur = null;
+    if (cur && (!hint || !hint.tag || (cur.tagName || '').toLowerCase() === hint.tag)) return cur;
+    const win = doc.defaultView;
+    if (win && typeof doc.elementFromPoint === 'function' && Number.isFinite(rx) && Number.isFinite(ry)) {
+      const hit = doc.elementFromPoint(rx * win.innerWidth, ry * win.innerHeight);
+      if (hit) return hit;
+    }
+    return cur;
+  }
+
+  function applyIframeSync(doc, m) {
+    if (!doc || !m || typeof m !== 'object' || typeof m.fi !== 'number') return false;
+    const frames = Array.from(doc.querySelectorAll('#slides iframe'));
+    const target = frames[m.fi];
+    if (!target) return false;
+    let sameDoc = null;
+    let sameWin = null;
+    try { sameDoc = target.contentDocument; sameWin = target.contentWindow; } catch (e) {}
+    if (sameDoc && sameWin) {
+      if (m.op === 'click' || m.op === 'dblclick') {
+        const el = resolveFrameNode(sameDoc, m.path, m.hint, m.rx, m.ry);
+        if (!el || (el.closest && el.closest('[data-no-sync]'))) return false;
+        const cx = Number.isFinite(m.rx) ? m.rx * (sameWin.innerWidth || 0) : 0;
+        const cy = Number.isFinite(m.ry) ? m.ry * (sameWin.innerHeight || 0) : 0;
+        const MEv = sameWin.MouseEvent || (typeof MouseEvent !== 'undefined' ? MouseEvent : null);
+        const opts = { bubbles: true, cancelable: true, clientX: cx, clientY: cy, button: 0 };
+        if (m.op === 'dblclick' && MEv) el.dispatchEvent(new MEv('dblclick', { ...opts, detail: 2 }));
+        else if (typeof el.click === 'function') el.click();
+        else if (MEv) el.dispatchEvent(new MEv('click', { ...opts, detail: 1 }));
+        return true;
+      }
+      if (m.op === 'scroll') {
+        const el = m.isDoc ? (sameDoc.scrollingElement || sameDoc.documentElement || sameDoc.body) : resolveFrameNode(sameDoc, m.path, m.hint);
+        if (!el) return false;
+        const maxX = Math.max(0, (el.scrollWidth || 0) - (el.clientWidth || 0));
+        const maxY = Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0));
+        const left = maxX > 0 && Number.isFinite(m.sx) ? Math.round(m.sx * maxX) : (Number(m.left) || 0);
+        const top = maxY > 0 && Number.isFinite(m.sy) ? Math.round(m.sy * maxY) : (Number(m.top) || 0);
+        if (typeof el.scrollTo === 'function') el.scrollTo({ left, top, behavior: 'instant' });
+        else { el.scrollLeft = left; el.scrollTop = top; }
+        return true;
+      }
+      if (m.op === 'input') {
+        const el = resolveFrameNode(sameDoc, m.path, m.hint);
+        if (!el || (el.closest && el.closest('[data-no-sync]'))) return false;
+        const tag = (el.tagName || '').toUpperCase();
+        const Ev = sameWin.Event || Event;
+        if (tag === 'SELECT') {
+          if (typeof m.selectedIndex === 'number') el.selectedIndex = m.selectedIndex;
+          if (m.value !== undefined) el.value = m.value;
+        } else if (tag === 'INPUT' && (el.type === 'checkbox' || el.type === 'radio')) {
+          el.checked = !!m.checked;
+        } else if (tag === 'INPUT' || tag === 'TEXTAREA') {
+          el.value = m.value == null ? '' : String(m.value);
+        } else if (el.isContentEditable && m.value !== undefined) {
+          el.textContent = String(m.value);
+        }
+        el.dispatchEvent(new Ev('input', { bubbles: true }));
+        if (m.eventType === 'change') el.dispatchEvent(new Ev('change', { bubbles: true }));
+        return true;
+      }
+      if (m.op === 'url' && typeof m.href === 'string' && /^https?:/i.test(m.href)) {
+        const strip = (u) => u.replace(/([?&])_deck_reload=\d+&?/, '$1').replace(/[?&]$/, '');
+        if (strip(sameWin.location.href) !== strip(m.href)) {
+          try { sameWin.location.replace(m.href); } catch (e) {}
+        }
+        return true;
+      }
+    }
+    if (target.contentWindow) {
+      try { target.contentWindow.postMessage(Object.assign({ __dsReplay: 1 }, m), '*'); } catch (e) {}
+    }
+    if (m.op === 'url' && typeof m.href === 'string' && /^https?:/i.test(m.href)) {
+      const strip = (u) => u.replace(/([?&])_deck_reload=\d+&?/, '$1').replace(/[?&]$/, '');
+      if (strip(target.getAttribute('src') || target.src || '') !== strip(m.href)) {
+        try { target.src = m.href; } catch (e) {}
+      }
+    }
+    return true;
+  }
+
   const api = {
     SYNC_ATTR_NAMES,
     syncAttr,
@@ -304,7 +435,10 @@
     snapshotZone,
     applyDomSync,
     domSyncKey,
-    applyLbSync
+    applyLbSync,
+    mediaElsOf,
+    applyMediaSync,
+    applyIframeSync
   };
 
   root.DeckStageSync = api;

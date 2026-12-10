@@ -949,11 +949,51 @@ function watchSyncZones() {
   }
 }
 
+function watchMediaSync() {
+  const isPresenter = /[?&]notes\b/.test(location.search);
+  if (isPresenter) {
+    const emitMedia = (el, seek = false) => {
+      const list = Sync.mediaElsOf(document);
+      const mi = list.indexOf(el);
+      if (mi < 0) return;
+      ipcRenderer.send('stage:media-sync', {
+        mi,
+        paused: !!el.paused,
+        currentTime: Number.isFinite(el.currentTime) ? el.currentTime : 0,
+        playbackRate: Number.isFinite(el.playbackRate) ? el.playbackRate : 1,
+        muted: !!el.muted,
+        volume: Number.isFinite(el.volume) ? el.volume : 1,
+        seek
+      });
+    };
+    for (const ev of ['play', 'pause', 'ratechange', 'volumechange']) {
+      document.addEventListener(ev, (e) => {
+        if (e.target && /^(VIDEO|AUDIO)$/.test(e.target.tagName)) emitMedia(e.target, false);
+      }, true);
+    }
+    document.addEventListener('seeked', (e) => {
+      if (e.target && /^(VIDEO|AUDIO)$/.test(e.target.tagName)) emitMedia(e.target, true);
+    }, true);
+    setInterval(() => {
+      for (const el of Sync.mediaElsOf(document)) {
+        if (!el.paused) emitMedia(el, false);
+      }
+    }, 1200);
+    ipcRenderer.on('stage:media-sync-hello', () => {
+      for (const el of Sync.mediaElsOf(document)) emitMedia(el, true);
+    });
+  } else {
+    ipcRenderer.on('stage:media-sync', (_e, m) => Sync.applyMediaSync(document, m));
+    ipcRenderer.send('stage:media-sync-ready');
+  }
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   const root = document.documentElement;
   const isPresenter = /[?&]notes\b/.test(location.search);
   watchLightbox();
   watchSyncZones();
+  watchMediaSync();
   ipcRenderer.on('stage:blur-editable', blurActiveEditable);
 
   const style = document.createElement('style');

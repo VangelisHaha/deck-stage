@@ -24,6 +24,8 @@
   let lastIxSlide = -1;
   const submitted = new Map(); // id -> submitted answer
   const pendingDom = [];
+  const pendingMedia = [];
+  const pendingIframe = [];
 
   function wakeHud(ms = 3200) {
     const hud = $('hud');
@@ -121,6 +123,10 @@
       syncFramePage(state.page || 0);
       (state.domSync || []).forEach((m) => Sync.applyDomSync(doc, m));
       while (pendingDom.length) Sync.applyDomSync(doc, pendingDom.shift());
+      (state.mediaSync || []).forEach((m) => Sync.applyMediaSync(doc, m));
+      while (pendingMedia.length) Sync.applyMediaSync(doc, pendingMedia.shift());
+      (state.iframeSync || []).forEach((m) => Sync.applyIframeSync(doc, m));
+      while (pendingIframe.length) Sync.applyIframeSync(doc, pendingIframe.shift());
       if (state.lightbox) Sync.applyLbSync(doc, state.lightbox);
     }
     applyLayout();
@@ -275,6 +281,8 @@
     if (loadedDeckId !== targetDeckId) {
       loadedDeckId = targetDeckId;
       pendingDom.length = 0;
+      pendingMedia.length = 0;
+      pendingIframe.length = 0;
       watchFrameReady();
       $('stageFrame').src = `/deck/index.html?visitor=1&d=${encodeURIComponent(targetDeckId)}#p${(s.page || 0) + 1}`;
     } else if (frameReady) {
@@ -319,6 +327,18 @@
         const doc = frameDoc();
         if (frameReady && doc) Sync.applyDomSync(doc, m);
         else pendingDom.push(m);
+      });
+      es.addEventListener('media', (e) => {
+        const m = JSON.parse(e.data);
+        const doc = frameDoc();
+        if (frameReady && doc) Sync.applyMediaSync(doc, m);
+        else pendingMedia.push(m);
+      });
+      es.addEventListener('iframe', (e) => {
+        const m = JSON.parse(e.data);
+        const doc = frameDoc();
+        if (frameReady && doc) Sync.applyIframeSync(doc, m);
+        else pendingIframe.push(m);
       });
       es.addEventListener('lb', (e) => {
         const doc = frameDoc();

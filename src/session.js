@@ -447,9 +447,28 @@ class Presentation {
     if (this.onLiveEvent) this.onLiveEvent('dom', msg);
   }
 
-  // 内嵌网页（iframe）内的点击、滚动、输入与地址跳转：演讲者 → 观众窗口
+  // 内嵌网页（iframe）内的点击、滚动、输入与地址跳转：演讲者 → 观众窗口与访客大屏
   relayIframe(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.op === 'url' && typeof msg.fi === 'number') {
+      if (!this.iframeUrlMap) this.iframeUrlMap = new Map();
+      this.iframeUrlMap.set(msg.fi, msg);
+    }
     if (this.audience && !this.audience.isDestroyed()) this.audience.webContents.send('stage:iframe-sync', msg);
+    if (this.onLiveEvent) this.onLiveEvent('iframe', msg);
+  }
+
+  // 内嵌媒体（video / audio）播放、暂停、进度与倍速：演讲者 → 观众窗口与访客大屏
+  relayMedia(msg) {
+    if (!msg || typeof msg !== 'object' || typeof msg.mi !== 'number') return;
+    if (!this.mediaSyncMap) this.mediaSyncMap = new Map();
+    this.mediaSyncMap.set(msg.mi, msg);
+    if (this.audience && !this.audience.isDestroyed()) this.audience.webContents.send('stage:media-sync', msg);
+    if (this.onLiveEvent) this.onLiveEvent('media', msg);
+  }
+
+  requestMediaSync() {
+    if (this.presenter && !this.presenter.isDestroyed()) this.presenter.webContents.send('stage:media-sync-hello');
   }
 
   requestDomSync() {
@@ -511,6 +530,8 @@ class Presentation {
   reloadWindows() {
     this.reloadSeq = (this.reloadSeq || 0) + 1;
     if (this.domSyncMap) this.domSyncMap.clear();
+    if (this.mediaSyncMap) this.mediaSyncMap.clear();
+    if (this.iframeUrlMap) this.iframeUrlMap.clear();
     this.lbState = null;
     for (const win of [this.audience, this.presenter]) {
       if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache();
@@ -613,6 +634,8 @@ class Presentation {
       pointer: this.getPointer ? this.getPointer() : null,
       lightbox: this.lbState || null,
       domSync: this.domSyncMap ? [...this.domSyncMap.values()] : [],
+      mediaSync: this.mediaSyncMap ? [...this.mediaSyncMap.values()] : [],
+      iframeSync: this.iframeUrlMap ? [...this.iframeUrlMap.values()] : [],
       interactions: this.interactionList()
     };
   }

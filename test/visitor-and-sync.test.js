@@ -329,3 +329,61 @@ test('lanAddresses 过滤 Clash Fake-IP 与 VPN 虚拟网卡，物理网卡优�
   };
   assert.deepEqual(lanAddresses(vpnOnly), ['100.90.1.2']);
 });
+
+test('applyMediaSync 同步播放/暂停、进度、倍速，并在自动播放受限时降级静音重试', async () => {
+  let playCalls = 0;
+  let pauseCalls = 0;
+  const video = {
+    paused: true,
+    currentTime: 0,
+    playbackRate: 1,
+    muted: false,
+    volume: 1,
+    play() {
+      playCalls += 1;
+      if (playCalls === 1 && !this.muted) return Promise.reject(new Error('NotAllowedError'));
+      this.paused = false;
+      return Promise.resolve();
+    },
+    pause() {
+      pauseCalls += 1;
+      this.paused = true;
+    }
+  };
+  const doc = { querySelectorAll: (sel) => (sel === '#slides video, #slides audio' ? [video] : []) };
+
+  assert.equal(Sync.applyMediaSync(doc, { mi: 0, paused: false, currentTime: 8.5, playbackRate: 1.5, muted: false, volume: 0.7, seek: true }), true);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(video.currentTime, 8.5);
+  assert.equal(video.playbackRate, 1.5);
+  assert.equal(video.muted, true);
+  assert.equal(video.paused, false);
+  assert.equal(playCalls, 2);
+
+  assert.equal(Sync.applyMediaSync(doc, { mi: 0, paused: true, currentTime: 8.7 }), true);
+  assert.equal(pauseCalls, 1);
+  assert.equal(video.paused, true);
+  assert.equal(video.currentTime, 8.5); // 偏差 <= 0.35s 不抖动重置
+});
+
+test('applyIframeSync 同源重放点击与滚动，跨域透传 postMessage 与 url', () => {
+  let clicked = 0;
+  const btn = { nodeType: 1, tagName: 'BUTTON', closest: () => null, click() { clicked += 1; } };
+  const sameDoc = { body: { children: [btn] }, defaultView: { innerWidth: 800, innerHeight: 600 } };
+  const posted = [];
+  const crossFrame = {
+    src: 'http://127.0.0.1:19736/cases',
+    getAttribute(k) { return k === 'src' ? this.src : ''; },
+    get contentDocument() { throw new Error('cross-origin'); },
+    contentWindow: { postMessage(msg) { posted.push(msg); } }
+  };
+  const sameFrame = { contentDocument: sameDoc, contentWindow: sameDoc.defaultView };
+  const doc = { querySelectorAll: (sel) => (sel === '#slides iframe' ? [sameFrame, crossFrame] : []) };
+
+  assert.equal(Sync.applyIframeSync(doc, { fi: 0, op: 'click', path: [0], hint: { tag: 'button' }, rx: 0.2, ry: 0.3 }), true);
+  assert.equal(clicked, 1);
+
+  assert.equal(Sync.applyIframeSync(doc, { fi: 1, op: 'click', path: [0], rx: 0.5, ry: 0.5 }), true);
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].__dsReplay, 1);
+});
