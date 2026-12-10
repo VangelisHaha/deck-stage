@@ -158,7 +158,10 @@ function buildSubframeScript(kind) {
 
     if (${JSON.stringify(mode)} === 'presenter') {
       const post = (payload) => {
-        try { if (window.top && window.top !== window) window.top.postMessage(Object.assign({ __dsFrame: 1 }, payload), '*'); } catch (e) {}
+        try {
+          const host = (window.parent && window.parent !== window) ? window.parent : (window.top && window.top !== window ? window.top : null);
+          if (host) host.postMessage(Object.assign({ __dsFrame: 1 }, payload), '*');
+        } catch (e) {}
       };
       const normXY = (e) => [
         window.innerWidth > 0 ? Math.max(0, Math.min(1, e.clientX / window.innerWidth)) : 0,
@@ -206,8 +209,10 @@ function buildSubframeScript(kind) {
 
       const onClick = (e) => {
         if (!e.isTrusted || e.button !== 0 || shouldSkipSync(e.target)) return;
+        const target = (e.target && typeof e.target.closest === 'function' && e.target.closest('button, a, label, summary, [role="button"], input, select, textarea')) || e.target;
+        if (!target || shouldSkipSync(target)) return;
         const [rx, ry] = normXY(e);
-        post({ op: e.type, path: domPathOf(document, e.target), hint: elementHint(e.target), rx, ry });
+        post({ op: e.type, path: domPathOf(document, target), hint: elementHint(target), rx, ry });
       };
       window.addEventListener('click', onClick, true);
       window.addEventListener('dblclick', onClick, true);
@@ -274,7 +279,7 @@ function buildSubframeScript(kind) {
 
     let urlSyncTimer = 0;
     window.addEventListener('message', (e) => {
-      if (e.source !== window.top || !e.data || e.data.__dsReplay !== 1) return;
+      if ((e.source !== window.parent && e.source !== window.top) || !e.data || e.data.__dsReplay !== 1) return;
       const m = e.data;
       if (m.op === 'click' || m.op === 'dblclick') applyClickSync(window, document, m);
       else if (m.op === 'scroll') applyScrollSync(document, m);

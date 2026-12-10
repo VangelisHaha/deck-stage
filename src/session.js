@@ -2,7 +2,7 @@
 // 一次放映：内置服务 + 观众窗口 + 演讲者窗口 + 投屏布局 + 防息屏 + 可选热刷新。
 const fs = require('fs');
 const path = require('path');
-const { BrowserWindow, Notification, powerSaveBlocker, screen, session } = require('electron');
+const { BrowserWindow, Notification, powerSaveBlocker, screen, session, webFrameMain } = require('electron');
 const { startServer } = require('./server');
 const { JPEG_PATCH_JS, START_EXPORT_JS } = require('./export');
 const { Services } = require('./services');
@@ -172,18 +172,33 @@ class Presentation {
       if (e.isMainFrame !== false && new URL(u).origin !== this.server.origin) e.preventDefault();
     });
     // 子帧（内嵌网页 iframe）加载完成后注入同步桥：演讲者采集真实操作，观众窗重放
+    // 跨域 iframe 在 Site Isolation 下会切换 RenderFrameHost，必须同时监听 did-frame-finish-load / did-frame-navigate
+    const injectSubframe = (frame) => {
+      if (!frame || frame.isDestroyed() || frame === wc.mainFrame) return;
+      const u = frame.url || '';
+      if (!u || u === 'about:blank') return;
+      frame.executeJavaScript(buildSubframeScript(kind), true).catch(() => {});
+    };
     wc.on('frame-created', (_e, details) => {
       const frame = details && details.frame;
       if (!frame || frame === wc.mainFrame) return;
-      frame.on('dom-ready', () => {
-        if (frame.isDestroyed() || frame === wc.mainFrame) return;
-        frame.executeJavaScript(buildSubframeScript(kind), true).catch(() => {});
-      });
+      frame.on('dom-ready', () => injectSubframe(frame));
+    });
+    wc.on('did-frame-finish-load', (_e, isMainFrame, pid, rid) => {
+      if (isMainFrame || !webFrameMain || typeof webFrameMain.fromId !== 'function') return;
+      injectSubframe(webFrameMain.fromId(pid, rid));
+    });
+    wc.on('did-frame-navigate', (_e, _u, _http, _txt, isMainFrame, pid, rid) => {
+      if (isMainFrame || !webFrameMain || typeof webFrameMain.fromId !== 'function') return;
+      injectSubframe(webFrameMain.fromId(pid, rid));
     });
     wc.on('before-input-event', (e, input) => this.onKey(e, input, kind));
     wc.on('did-finish-load', () => {
       this.loadDeckInfo();
       if (kind === 'presenter') this.pushPresenterStatus();
+      if (wc.mainFrame && Array.isArray(wc.mainFrame.framesInSubtree)) {
+        for (const f of wc.mainFrame.framesInSubtree) injectSubframe(f);
+      }
     });
     wc.on('did-navigate-in-page', () => this.syncCur());
     win.loadURL(url);

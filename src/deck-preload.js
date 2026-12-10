@@ -938,6 +938,7 @@ function watchSyncZones() {
         } else if (r.type === 'characterData') {
           send({ zi, path: Sync.pathOf(z, r.target), op: 'text', value: r.target.data });
         } else if (r.type === 'childList' && r.target.nodeType === 1) {
+          if (r.target.querySelector && r.target.querySelector('iframe')) continue;
           send({ zi, path: Sync.pathOf(z, r.target), op: 'html', value: r.target.innerHTML });
         }
       }
