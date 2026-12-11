@@ -4,6 +4,7 @@
 //   POST /api/pair      提交 6 位配对码，换设备 cookie
 //   GET  /api/events    SSE，推送放映状态与实时画面同步事件（光标、划线、灯箱、data-sync）
 //   POST /api/cmd       next / prev / goto / black（仅遥控端可用）
+//   POST /api/pad       next / prev / goto（仅平板放映端可用）
 //   GET  /deck/*        当前放映稿子的只读舞台资源（已鉴权设备可用；访客端自动屏蔽 notes.js 台词）
 //   GET  /_deckstage/*  放映内核资源
 // 安全：默认关闭；每次开启生成新令牌和配对码；每台设备独立 cookie，可单独断开；配对码按 IP 限速。
@@ -14,9 +15,11 @@ const QRCode = require('qrcode');
 const { makeHandler, serveFile, send } = require('./server');
 const { kernelFile } = require('./kernel');
 const { lanInterfaces, lanAddresses, uaLabel } = require('./util');
+const { proxyTarget, proxyHttp, proxyUpgrade, rewriteLocalUrls } = require('./lan');
 
 const ASSET_DIR = path.join(__dirname, 'remote');
 const ASSETS = {
+  '/pad.html': 'pad.html',
   '/remote.css': 'remote.css', '/remote.js': 'remote.js',
   '/visitor.css': 'visitor.css', '/visitor.js': 'visitor.js'
 };
@@ -58,19 +61,23 @@ function stripNotesForVisitor(state) {
 }
 
 class RemoteServer {
-  constructor({ onCommand, onInteraction, onChange, getDeckRoot }) {
+  constructor({ onCommand, onInteraction, onChange, getDeckRoot, onDecks, onSelectDeck }) {
     this.onCommand = onCommand;
     this.onInteraction = onInteraction || (() => ({ ok: false, error: '互动暂不可用' }));
     this.onChange = onChange;
     this.getDeckRoot = getDeckRoot || (() => null);
+    this.onDecks = onDecks || (() => ({ decks: [], current: null }));
+    this.onSelectDeck = onSelectDeck || (() => ({ error: '当前没有平板共享' }));
     this.srv = null;
     this.port = 0;
     this.token = '';
     this.visitorToken = '';
+    this.tabletToken = '';
     this.code = '';
     this.preferredHost = '';
     this.devices = new Map(); // sid -> { ua, ip, at, role }
     this.conns = new Set();   // SSE 连接 { res, sid }
+    this.upgrades = new Set(); // 局域网 WebSocket 代理连接
     this.fails = new Map();   // ip -> { n, until }
     this.lastState = null;
     this.keepAlive = null;
@@ -84,6 +91,18 @@ class RemoteServer {
     this.renew();
     return new Promise((resolve, reject) => {
       const srv = http.createServer((req, res) => this.handle(req, res));
+      srv.on('upgrade', (req, socket, head) => {
+        let u;
+        try { u = new URL(req.url, 'http://x'); } catch (e) { socket.destroy(); return; }
+        const target = proxyTarget(u.pathname);
+        if (!target) { socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n'); return; }
+        if (!this.sidOf(req)) { socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); return; }
+        const upstream = proxyUpgrade(req, socket, head, { port: target.port, path: target.path + u.search });
+        this.upgrades.add(upstream);
+        const drop = () => this.upgrades.delete(upstream);
+        upstream.on('close', drop);
+        socket.on('close', drop);
+      });
       const listen = (port) => {
         const onError = (e) => {
           srv.removeListener('listening', onListening);
@@ -110,6 +129,8 @@ class RemoteServer {
     clearInterval(this.keepAlive);
     for (const c of this.conns) c.res.end();
     this.conns.clear();
+    for (const up of this.upgrades) up.destroy();
+    this.upgrades.clear();
     this.devices.clear();
     const srv = this.srv;
     this.srv = null;
@@ -121,6 +142,7 @@ class RemoteServer {
   renew() {
     this.token = rand(16);
     this.visitorToken = rand(16);
+    this.tabletToken = rand(16);
     this.code = code6();
   }
 
@@ -161,8 +183,10 @@ class RemoteServer {
     const { host, hosts, urls, base } = this.resolveNetwork();
     const link = `${base}/?t=${this.token}`;
     const visitorLink = `${base}/?v=${this.visitorToken}`;
+    const tabletLink = `${base}/?p=${this.tabletToken}`;
     const svg = await QRCode.toString(link, { type: 'svg', margin: 1, color: { dark: '#121212', light: '#FAF8F3' } });
     const visitorSvg = await QRCode.toString(visitorLink, { type: 'svg', margin: 1, color: { dark: '#121212', light: '#FAF8F3' } });
+    const tabletSvg = await QRCode.toString(tabletLink, { type: 'svg', margin: 1, color: { dark: '#121212', light: '#FAF8F3' } });
     const online = new Set([...this.conns].map((c) => c.sid));
     return {
       enabled: true,
@@ -174,6 +198,8 @@ class RemoteServer {
       qr: 'data:image/svg+xml;utf8,' + encodeURIComponent(svg),
       visitorQr: 'data:image/svg+xml;utf8,' + encodeURIComponent(visitorSvg),
       visitorUrl: visitorLink,
+      tabletQr: 'data:image/svg+xml;utf8,' + encodeURIComponent(tabletSvg),
+      tabletUrl: tabletLink,
       devices: [...this.devices].map(([id, d]) => ({ id, label: uaLabel(d.ua), ip: d.ip, role: d.role || 'remote', online: online.has(id) }))
     };
   }
@@ -187,6 +213,7 @@ class RemoteServer {
       devices: this.devices.size,
       online: online.size,
       visitors: devices.filter((d) => d.role === 'visitor' && d.online).length,
+      tablets: devices.filter((d) => d.role === 'tablet' && d.online).length,
       remotes: devices.filter((d) => d.role === 'remote' && d.online).length
     };
   }
@@ -230,9 +257,16 @@ class RemoteServer {
     for (const c of this.conns) this.writeOne(c, chunk);
   }
 
+  isReadonlyRole(sid) {
+    return this.roleOf(sid) === 'visitor';
+  }
+
   deckHandlerFor(root) {
     if (this.cachedDeck.root !== root) {
-      this.cachedDeck = { root, handle: makeHandler(root) };
+      this.cachedDeck = {
+        root,
+        handle: makeHandler(root, { transform: (text) => rewriteLocalUrls(text) })
+      };
     }
     return this.cachedDeck.handle;
   }
@@ -259,13 +293,21 @@ class RemoteServer {
     if (req.method === 'GET' && p === '/') {
       const t = u.searchParams.get('t');
       const v = u.searchParams.get('v');
-      if (t || v) {
-        const visitor = !!v;
-        if (!same(visitor ? v : t, visitor ? this.visitorToken : this.token)) return send(res, 403, '二维码已失效，请在电脑上重新生成。', { 'Content-Type': 'text/plain; charset=utf-8' });
-        return send(res, 302, '', { Location: visitor ? '/visitor.html' : '/', 'Set-Cookie': this.newDevice(req, visitor ? 'visitor' : 'remote') });
+      const pad = u.searchParams.get('p');
+      if (t || v || pad) {
+        const role = pad ? 'tablet' : v ? 'visitor' : 'remote';
+        const supplied = pad || v || t;
+        const expected = pad ? this.tabletToken : v ? this.visitorToken : this.token;
+        if (!same(supplied, expected)) return send(res, 403, '二维码已失效，请在电脑上重新生成。', { 'Content-Type': 'text/plain; charset=utf-8' });
+        const mode = u.searchParams.get('mode') === 'presenter' ? '?mode=presenter' : '';
+        return send(res, 302, '', {
+          Location: pad ? '/pad.html' + mode : v ? '/visitor.html' : '/',
+          'Set-Cookie': this.newDevice(req, role)
+        });
       }
       return serveFile(req, res, path.join(ASSET_DIR, 'index.html'));
     }
+    if (req.method === 'GET' && p === '/tablet.html') return serveFile(req, res, path.join(ASSET_DIR, 'visitor.html'));
     if (req.method === 'GET' && p === '/visitor.html') return serveFile(req, res, path.join(ASSET_DIR, 'visitor.html'));
     if (req.method === 'GET' && ASSETS[p]) return serveFile(req, res, path.join(ASSET_DIR, ASSETS[p]));
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/_deckstage/')) {
@@ -304,17 +346,36 @@ class RemoteServer {
     const sid = this.sidOf(req);
     if (!sid) return json(res, 401, { error: 'auth' });
 
+    if (req.method === 'GET' && p === '/api/decks') {
+      if (this.roleOf(sid) !== 'tablet') return json(res, 403, { error: 'tablet' });
+      return json(res, 200, this.onDecks());
+    }
+
+    if (req.method === 'POST' && p === '/api/deck') {
+      if (this.roleOf(sid) !== 'tablet') return json(res, 403, { error: 'tablet' });
+      const body = await readJson(req);
+      if (!body || typeof body.id !== 'string') return json(res, 400, { error: 'bad' });
+      const result = await this.onSelectDeck(body.id);
+      return json(res, result && result.error ? 400 : 200, result || { ok: true });
+    }
+
     if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/deck' || p.startsWith('/deck/'))) {
       if (p === '/deck') return send(res, 302, '', { Location: '/deck/index.html' });
       const root = this.getDeckRoot();
       if (!root) return send(res, 404, '等待放映', { 'Content-Type': 'text/plain; charset=utf-8' });
       let sub;
       try { sub = decodeURIComponent(p.slice('/deck'.length)) || '/index.html'; } catch (e) { return send(res, 400, 'Bad request'); }
-      if (this.roleOf(sid) === 'visitor' && (sub === '/notes.js' || sub.startsWith('/notes/'))) {
+      if (this.isReadonlyRole(sid) && (sub === '/notes.js' || sub.startsWith('/notes/'))) {
         return send(res, 200, req.method === 'HEAD' ? '' : 'window.__NOTES = {};\n', { 'Content-Type': 'text/javascript; charset=utf-8' });
       }
       req.url = p.slice('/deck'.length) + u.search;
       return this.deckHandlerFor(root)(req, res);
+    }
+
+    if (p.startsWith('/_local/')) {
+      const target = proxyTarget(p);
+      if (!target) return send(res, 404, 'Not found');
+      return proxyHttp(req, res, { port: target.port, path: target.path + u.search });
     }
 
     if (req.method === 'GET' && p === '/api/events') {
@@ -323,7 +384,7 @@ class RemoteServer {
       const conn = { res, sid };
       this.conns.add(conn);
       if (this.lastState) {
-        const payload = this.roleOf(sid) === 'visitor' ? stripNotesForVisitor(this.lastState) : this.lastState;
+        const payload = this.isReadonlyRole(sid) ? stripNotesForVisitor(this.lastState) : this.lastState;
         res.write(`event: state\ndata: ${JSON.stringify(payload)}\n\n`);
       }
       req.on('close', () => { this.conns.delete(conn); this.onChange(); });
@@ -332,10 +393,20 @@ class RemoteServer {
     }
 
     if (req.method === 'POST' && p === '/api/cmd') {
-      if (this.roleOf(sid) === 'visitor') return json(res, 403, { error: 'visitor_readonly' });
+      if (this.isReadonlyRole(sid) || this.roleOf(sid) === 'tablet') return json(res, 403, { error: 'readonly' });
       const body = await readJson(req);
       if (!body || typeof body.cmd !== 'string') return json(res, 400, { error: 'bad' });
       const ok = await this.onCommand(body);
+      return json(res, 200, { ok: ok !== false });
+    }
+
+    if (req.method === 'POST' && p === '/api/pad') {
+      if (this.roleOf(sid) !== 'tablet') return json(res, 403, { error: 'tablet' });
+      const body = await readJson(req);
+      const cmd = body && body.cmd;
+      if (!['next', 'prev', 'goto'].includes(cmd)) return json(res, 400, { error: 'bad' });
+      if (cmd === 'goto' && !Number.isInteger(body.n)) return json(res, 400, { error: 'bad' });
+      const ok = await this.onCommand({ cmd, n: body.n });
       return json(res, 200, { ok: ok !== false });
     }
 

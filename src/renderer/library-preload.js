@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('stage', {
   select: (dir) => ipcRenderer.invoke('stage:select', dir),
   exportDeck: (dir, kind) => ipcRenderer.invoke('stage:export', dir, kind),
   open: (dir, target, startSlide) => ipcRenderer.invoke('stage:open', dir, target, startSlide),
+  share: (dir) => ipcRenderer.invoke('stage:share', dir),
+  shareStop: () => ipcRenderer.invoke('stage:share-stop'),
   previewGet: (dir, retry) => ipcRenderer.invoke('stage:preview-get', dir, retry),
   onPreviewUpdate: (fn) => ipcRenderer.on('stage:preview-update', (_e, dir) => fn(dir)),
   installDemo: () => ipcRenderer.invoke('stage:demo-install'),

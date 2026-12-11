@@ -28,7 +28,13 @@ test('遥控服务支持配对、状态推送、命令与过期二维码拒绝',
   const http = require('node:http');
   const { RemoteServer } = require('../src/remote');
   const commands = [];
-  const server = new RemoteServer({ onCommand: async (cmd) => { commands.push(cmd); return true; }, onChange() {} });
+  const selectedDecks = [];
+  const server = new RemoteServer({
+    onCommand: async (cmd) => { commands.push(cmd); return true; },
+    onDecks: () => ({ decks: [{ id: '/decks/a', title: '课程 A' }], current: '/decks/a' }),
+    onSelectDeck: async (id) => { selectedDecks.push(id); return { ok: true, current: id }; },
+    onChange() {}
+  });
   await server.start();
   const request = (path, { cookie, body, stream = false } = {}) => new Promise((resolve, reject) => {
     const headers = { Connection: 'close' };
@@ -57,15 +63,38 @@ test('遥控服务支持配对、状态推送、命令与过期二维码拒绝',
     assert.equal(visitor.status, 302);
     const visitorCookie = visitor.headers['set-cookie'][0].split(';')[0];
     assert.equal((await request('/api/me', { cookie: visitorCookie })).status, 200);
+    const tablet = await request('/?p=' + server.tabletToken);
+    assert.equal(tablet.status, 302);
+    assert.equal(tablet.headers.location, '/pad.html');
+    const tabletCookie = tablet.headers['set-cookie'][0].split(';')[0];
+    const tabletMe = await request('/api/me', { cookie: tabletCookie });
+    assert.equal(tabletMe.status, 200);
+    assert.equal(JSON.parse(tabletMe.text).role, 'tablet');
     const paired = await request('/api/pair', { body: { code: server.code } });
     assert.equal(paired.status, 200);
     const cookie = paired.headers['set-cookie'][0].split(';')[0];
     assert.equal((await request('/api/me', { cookie })).status, 200);
+    const decks = await request('/api/decks', { cookie: tabletCookie });
+    assert.equal(decks.status, 200);
+    assert.deepEqual(JSON.parse(decks.text), { decks: [{ id: '/decks/a', title: '课程 A' }], current: '/decks/a' });
+    assert.equal((await request('/api/decks', { cookie })).status, 403);
+    assert.equal((await request('/api/deck', { cookie: tabletCookie, body: { id: '/decks/a' } })).status, 200);
+    assert.deepEqual(selectedDecks, ['/decks/a']);
+    assert.equal((await request('/api/deck', { cookie: tabletCookie, body: {} })).status, 400);
+    assert.equal((await request('/api/deck', { cookie, body: { id: '/decks/a' } })).status, 403);
+    const presenter = await request('/?p=' + server.tabletToken + '&mode=presenter');
+    assert.equal(presenter.headers.location, '/pad.html?mode=presenter');
     server.broadcast({ live: true, page: 0, total: 2, slide: { t: '第一页', text: '台词' } });
     const stream = await request('/api/events', { cookie, stream: true });
     assert.match(stream.text, /第一页/);
+    assert.equal((await request('/api/cmd', { cookie: tabletCookie, body: { cmd: 'next' } })).status, 403);
+    assert.equal((await request('/api/pad', { cookie: tabletCookie, body: { cmd: 'goto', n: 2 } })).status, 200);
+    assert.deepEqual(commands, [{ cmd: 'goto', n: 2 }]);
+    assert.equal((await request('/api/pad', { cookie: visitorCookie, body: { cmd: 'next' } })).status, 403);
+    assert.equal((await request('/api/pad', { cookie, body: { cmd: 'next' } })).status, 403);
+    assert.equal((await request('/api/pad', { cookie: tabletCookie, body: { cmd: 'goto' } })).status, 400);
     await request('/api/cmd', { cookie, body: { cmd: 'next' } });
-    assert.deepEqual(commands, [{ cmd: 'next' }]);
+    assert.deepEqual(commands, [{ cmd: 'goto', n: 2 }, { cmd: 'next' }]);
     assert.equal((await request('/api/cmd', { cookie: visitorCookie, body: { cmd: 'next' } })).status, 403);
     const qr = await request('/?t=' + server.token);
     assert.equal(qr.status, 302);

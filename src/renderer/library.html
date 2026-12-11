@@ -44,6 +44,7 @@
       <button id="togglePreview" class="link-paper">预览</button>
       <button id="reveal" class="link-paper">在 Finder 中显示</button>
       <button id="openPlaySetup" class="link-paper">光标与屏幕</button>
+      <button id="shareTablet" class="link-paper">平板放映</button>
       <button id="play" class="play">开始放映　⏎</button>
     </footer>
   </main>
@@ -150,8 +151,8 @@
   <div class="sheet">
     <div class="sheet-head">
       <div>
-        <h2>手机遥控与访客同屏</h2>
-        <p class="muted">连同一个 Wi-Fi，讲者扫码可翻页看台词；听众扫「访客同屏」可在手机/电脑同步看横屏大屏（放映中按 R / V 也可随时调出）。</p>
+        <h2>手机遥控与平板放映</h2>
+        <p class="muted">连同一个 Wi-Fi，讲者扫码可翻页看台词；平板扫「平板独立放映」后自己当放映主机，外接屏接平板即可，Mac 只提供稿子和发卡等后台服务。</p>
       </div>
       <button id="closeRemote" class="link-ink">关闭 Esc</button>
     </div>
@@ -160,6 +161,7 @@
         <div class="qr-tabs" role="tablist">
           <button id="qrTabRemote" class="qr-tab on" type="button">讲者遥控</button>
           <button id="qrTabVisitor" class="qr-tab" type="button">访客同屏</button>
+          <button id="qrTabTablet" class="qr-tab" type="button">平板独立放映</button>
         </div>
         <div id="qrBox" class="qr-box"><img id="qr" alt="连接二维码"></div>
         <div id="qrCaption" class="mono muted tiny">讲者扫码 · 翻页与看台词</div>
@@ -179,6 +181,7 @@
             </div>
             <div class="url-row"><span id="remoteUrl" class="mono muted url-text"></span><button id="copyUrl" class="link-ink">复制遥控地址</button></div>
             <div id="visitorRow" class="url-row" hidden><span id="visitorUrl" class="mono muted url-text"></span><button id="copyVisitorUrl" class="link-ink">复制访客链接</button></div>
+            <div id="tabletRow" class="url-row" hidden><span id="tabletUrl" class="mono muted url-text"></span><button id="copyTabletUrl" class="link-ink">复制平板链接</button></div>
           </section>
           <section>
             <div class="row-head"><span class="label ink">已连接设备</span><button id="resetPair" class="link-ink">重置配对</button></div>

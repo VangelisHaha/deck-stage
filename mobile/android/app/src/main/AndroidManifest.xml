@@ -25,7 +25,7 @@
 
         </activity>
 
-        <activity android:name=".RemoteActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar" />
+        <activity android:name=".RemoteActivity" android:exported="false" android:launchMode="singleTask" android:theme="@style/AppTheme.NoActionBar" />
         <activity android:name=".ScanActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar" />
 
         <provider

@@ -8,7 +8,7 @@
   let query = '';
   let selected = null;
   let remoteInfo = { enabled: false, devices: [] };
-  let qrRole = 'remote'; // 'remote' | 'visitor'
+  let qrRole = 'remote'; // 'remote' | 'visitor' | 'tablet'
   let playPointer = null;
   let pointerExpanded = false; // 放映前光标列表：默认一行，点「展开全部」看全部
   let previewOn = true;
@@ -139,6 +139,8 @@
       status.appendChild(el('span', 'text', state.plan.text));
     }
     $('play').disabled = !selected;
+    $('shareTablet').disabled = !selected;
+    $('shareTablet').textContent = state.sharing ? '结束平板共享' : '平板放映';
     $('openPlaySetup').style.visibility = selected ? 'visible' : 'hidden';
     $('reveal').style.visibility = selected ? 'visible' : 'hidden';
     $('installDemo').hidden = !!(state.demo && state.demo.installed);
@@ -358,13 +360,19 @@
     $('qrBox').className = 'qr-box' + (on ? '' : ' off');
     $('qrTabRemote').classList.toggle('on', qrRole === 'remote');
     $('qrTabVisitor').classList.toggle('on', qrRole === 'visitor');
+    $('qrTabTablet').classList.toggle('on', qrRole === 'tablet');
     $('qrTabRemote').disabled = !on;
     $('qrTabVisitor').disabled = !on;
-    $('qrCaption').textContent = qrRole === 'visitor' ? '听众扫码 · 横屏同步看大屏' : '讲者扫码 · 翻页与看台词';
+    $('qrTabTablet').disabled = !on;
+    $('qrCaption').textContent = qrRole === 'tablet'
+      ? '平板扫码 · 独立放映 · 键盘翻页与接外接屏'
+      : qrRole === 'visitor' ? '听众扫码 · 横屏同步看大屏' : '讲者扫码 · 翻页与看台词';
     $('remoteOn').hidden = !on;
     $('remoteOff').hidden = on;
     if (!on) { $('qr').removeAttribute('src'); return; }
-    $('qr').src = qrRole === 'visitor' ? (remoteInfo.visitorQr || remoteInfo.qr) : remoteInfo.qr;
+    $('qr').src = qrRole === 'tablet' ? (remoteInfo.tabletQr || remoteInfo.qr)
+      : qrRole === 'visitor' ? (remoteInfo.visitorQr || remoteInfo.qr)
+      : remoteInfo.qr;
     const hosts = remoteInfo.hosts || [];
     $('hostSelectRow').hidden = hosts.length <= 1;
     if (hosts.length > 1) {
@@ -380,6 +388,8 @@
     }
     $('visitorRow').hidden = !remoteInfo.visitorUrl;
     $('visitorUrl').textContent = remoteInfo.visitorUrl ? '访客：' + remoteInfo.visitorUrl : '';
+    $('tabletRow').hidden = qrRole !== 'tablet' || !remoteInfo.tabletUrl;
+    $('tabletUrl').textContent = remoteInfo.tabletUrl ? '平板：' + remoteInfo.tabletUrl : '';
     $('pairCode').textContent = remoteInfo.code.replace(/^(\d{3})(\d{3})$/, '$1 $2');
     $('remoteUrl').textContent = '遥控：' + remoteInfo.base;
     const box = $('devices');
@@ -518,6 +528,7 @@
   $('remote').addEventListener('click', (e) => { if (e.target === $('remote')) showRemote(false); });
   $('qrTabRemote').onclick = () => { qrRole = 'remote'; renderRemote(); };
   $('qrTabVisitor').onclick = () => { qrRole = 'visitor'; renderRemote(); };
+  $('qrTabTablet').onclick = () => { qrRole = 'tablet'; renderRemote(); };
   $('remoteHostSelect').onchange = async (e) => {
     remoteInfo = await window.stage.remoteSetHost(e.target.value);
     renderRemote();
@@ -526,11 +537,34 @@
   $('resetPair').onclick = async () => { await window.stage.remoteReset(); await refreshRemote(); };
   $('copyUrl').onclick = async (e) => { await window.stage.copy(remoteInfo.base); flash(e.target, '已复制'); };
   $('copyVisitorUrl').onclick = async (e) => { if (remoteInfo.visitorUrl) { await window.stage.copy(remoteInfo.visitorUrl); flash(e.target, '已复制'); } };
+  $('copyTabletUrl').onclick = async (e) => { if (remoteInfo.tabletUrl) { await window.stage.copy(remoteInfo.tabletUrl); flash(e.target, '已复制'); } };
   $('skills').addEventListener('click', (e) => { if (e.target === $('skills')) showSkills(false); });
   $('revealSkill').onclick = () => window.stage.revealSkill();
   $('copyPath').onclick = async (e) => { await window.stage.copy(state.skills.dir); flash(e.target, '已复制'); };
   $('copyPrompt').onclick = async (e) => { await window.stage.copy(state.skills.prompt); flash(e.target, '已复制'); };
   $('play').onclick = () => playNow(0);
+  $('shareTablet').onclick = async () => {
+    if (!selected) return;
+    const btn = $('shareTablet');
+    btn.disabled = true;
+    if (state.sharing) {
+      btn.textContent = '结束中…';
+      await window.stage.shareStop();
+      await refresh();
+      return;
+    }
+    btn.textContent = '准备中…';
+    const info = await window.stage.share(selected);
+    if (info && info.error) {
+      btn.disabled = false;
+      btn.textContent = '平板放映';
+      alert(info.error);
+      return;
+    }
+    await refresh();
+    qrRole = 'tablet';
+    showRemote(true);
+  };
   $('openPlaySetup').onclick = () => { if (selected) showPlaySetup(true); };
   $('closePlaySetup').onclick = () => showPlaySetup(false);
   $('savePlaySetup').onclick = async () => { await savePlayPrefs(); showPlaySetup(false); };

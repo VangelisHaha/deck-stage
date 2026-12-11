@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0f0f0e">
+<title>DeckStage · 平板放映</title>
+<style>
+  :root{--ink:#0f0f0e;--paper:#f5f1e8;--muted:#a9a49a;--line:#2d2c29;--line2:#45433e;--signal:#ff4f1f;--ok:#79c98b;--warn:#e2b65c;--err:#f07a6a}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--ink);color:var(--paper);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif;overflow:hidden}
+  button,input{font:inherit}
+  body{display:flex;flex-direction:column}
+  header{flex:none;display:flex;align-items:flex-end;gap:18px;padding:22px 28px 14px;border-bottom:1px solid var(--line)}
+  .kicker{font:11px/1.4 "SF Mono",ui-monospace,Menlo,monospace;letter-spacing:.14em;color:var(--signal);white-space:nowrap}
+  h1{margin:2px 0 0;font:600 29px/1.1 Georgia,"Songti SC",serif;letter-spacing:.02em}
+  .backend{margin-left:auto;text-align:right;font:12px "SF Mono",ui-monospace,Menlo,monospace;color:var(--muted)}
+  .backend b{display:block;font-weight:400;color:var(--paper);max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:7px;vertical-align:1px}
+  .dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(121,201,139,.13)}
+  .dot.warn{background:var(--warn)}
+  .dot.err{background:var(--err)}
+  main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,.78fr);gap:0}
+  .decks{min-width:0;display:flex;flex-direction:column;padding:16px 20px 14px 28px;border-right:1px solid var(--line)}
+  .sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+  .sec-head span{font:11px "SF Mono",ui-monospace,Menlo,monospace;letter-spacing:.1em;color:var(--muted)}
+  .link{border:0;background:transparent;color:var(--signal);cursor:pointer;padding:4px 0;font:12px "SF Mono",ui-monospace,Menlo,monospace}
+  .link:disabled{color:var(--muted);cursor:default}
+  #search{flex:none;width:100%;height:38px;padding:0 12px;border:1px solid var(--line2);border-radius:2px;background:rgba(255,255,255,.025);color:var(--paper);outline:none}
+  #search:focus{border-color:var(--signal)}
+  #search::placeholder{color:#77736c}
+  .list{flex:1;min-height:0;overflow:auto;margin-top:10px;padding-right:4px;overscroll-behavior:contain}
+  .deck{display:block;width:100%;text-align:left;border:1px solid transparent;border-bottom-color:var(--line);background:transparent;color:inherit;padding:11px 12px 10px;cursor:pointer;border-radius:2px}
+  .deck:hover{background:rgba(255,255,255,.04)}
+  .deck.sel{border-color:var(--signal);background:rgba(255,79,31,.08)}
+  .deck .t{display:block;font-weight:600;font-size:15px;line-height:1.35;color:var(--paper)}
+  .deck .p{display:block;margin-top:4px;font:11px/1.4 "SF Mono",ui-monospace,Menlo,monospace;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .deck .meta{display:flex;gap:10px;margin-top:3px;font:10px "SF Mono",ui-monospace,Menlo,monospace;color:#77736c}
+  .deck .cur{display:inline-block;margin-left:7px;padding:1px 5px;border:1px solid var(--ok);border-radius:2px;color:var(--ok);font:10px "SF Mono",ui-monospace,Menlo,monospace;vertical-align:1px}
+  .empty{color:var(--muted);padding:24px 4px;font-size:13px}
+  aside{min-width:0;display:flex;flex-direction:column;padding:18px 28px 18px 22px;overflow:auto}
+  .block{padding:14px 0;border-bottom:1px solid var(--line)}
+  .block:first-child{padding-top:2px}
+  .label{font:10px "SF Mono",ui-monospace,Menlo,monospace;letter-spacing:.12em;color:var(--signal);margin-bottom:7px}
+  .status{font-size:14px;line-height:1.45}
+  .toggle{display:flex;align-items:center;gap:10px;margin-top:13px;cursor:pointer;user-select:none}
+  .toggle input{width:18px;height:18px;accent-color:var(--signal);margin:0}
+  .toggle.off{opacity:.45;cursor:default}
+  .hint{margin:8px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
+  .sel-title{font:600 20px/1.3 Georgia,"Songti SC",serif;margin:0;word-break:break-word}
+  .sel-path{margin:6px 0 0;color:var(--muted);font:11px/1.5 "SF Mono",ui-monospace,Menlo,monospace;word-break:break-all}
+  #start{flex:none;width:100%;height:50px;margin-top:18px;border:1px solid var(--signal);background:var(--signal);color:#121212;font-weight:700;letter-spacing:.08em;cursor:pointer;border-radius:2px}
+  #start:hover{filter:brightness(1.06)}
+  #start:disabled{opacity:.45;cursor:default;filter:none}
+  .foot{margin-top:10px;color:#77736c;font-size:11px;line-height:1.6}
+  #msg{min-height:18px;margin-top:10px;color:var(--muted);font-size:12px;line-height:1.5;word-break:break-word}
+  #msg.err{color:var(--err)}
+  #msg.ok{color:var(--ok)}
+  .spin{display:inline-block;width:11px;height:11px;border:1px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-1px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media (max-width:760px){
+    header{padding:14px 16px 10px}h1{font-size:23px}
+    main{grid-template-columns:1fr;grid-template-rows:minmax(0,1.2fr) minmax(250px,.8fr)}
+    .decks{padding:12px 14px 8px;border-right:0;border-bottom:1px solid var(--line)}
+    aside{padding:12px 16px 16px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="kicker">DECKSTAGE · TABLET STAGE</div>
+    <h1>平板放映</h1>
+  </div>
+  <div class="backend">
+    <b id="host">正在连接 Mac…</b>
+    <span id="auth"><i class="dot"></i>平板令牌校验中</span>
+  </div>
+</header>
+
+<main>
+  <section class="decks">
+    <div class="sec-head"><span>选一份稿子</span><button id="refresh" class="link" type="button">刷新列表</button></div>
+    <input id="search" type="search" placeholder="筛选标题或路径（/ 聚焦）" autocomplete="off">
+    <div id="list" class="list" role="listbox" aria-label="稿子列表"></div>
+  </section>
+
+  <aside>
+    <div class="block">
+      <div class="label">外接屏</div>
+      <div id="displayStatus" class="status"><i class="dot"></i>正在检测 HDMI / 拓展屏…</div>
+      <label id="dualRow" class="toggle">
+        <input id="dual" type="checkbox">
+        <span>有外接屏时双屏：平板演讲者 / 外接屏访客</span>
+      </label>
+      <p id="dualHint" class="hint">未检测到外接屏时，平板直接以访客视图全屏放映。</p>
+    </div>
+
+    <div class="block">
+      <div class="label">当前选择</div>
+      <h2 id="selTitle" class="sel-title">正在读取稿库…</h2>
+      <p id="selPath" class="sel-path"></p>
+    </div>
+
+    <button id="start" type="button" disabled>开始放映</button>
+    <div id="msg"></div>
+    <p class="foot">键盘 ↑↓ 选片 · Enter 开始 · Backspace / Esc 返回选片<br>稿子、iframe、发卡服务都走当前 Mac 的局域网后端，凭证不落平板。</p>
+  </aside>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var bridge = window.DeckStageHost || null;
+  var STORE_DUAL = 'ds.pad.dual';
+  var decks = [];
+  var current = '';
+  var selected = null;
+  var display = { external: false, label: '', width: 0, height: 0, dual: true };
+  var dualWanted = true;
+  var busy = false;
+  try { var saved = localStorage.getItem(STORE_DUAL); if (saved !== null) dualWanted = saved === '1'; } catch (e) {}
+
+  var $ = function (id) { return document.getElementById(id); };
+  var listEl = $('list');
+  var searchEl = $('search');
+  var dualEl = $('dual');
+  var dualRow = $('dualRow');
+  var startEl = $('start');
+
+  function parseInfo(value) {
+    if (!value) return null;
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value); } catch (e) { return null; }
+    }
+    return value && typeof value === 'object' ? value : null;
+  }
+
+  function readDisplay() {
+    var info = null;
+    if (bridge && typeof bridge.getPadInfo === 'function') {
+      try { info = parseInfo(bridge.getPadInfo()); } catch (e) { info = null; }
+    }
+    if (info) {
+      display.external = !!info.external;
+      display.label = info.label || '';
+      display.width = Number(info.width) || 0;
+      display.height = Number(info.height) || 0;
+      if (typeof info.dual === 'boolean') dualWanted = info.dual;
+    } else {
+      display.external = false;
+      display.label = '浏览器预览';
+      display.width = 0;
+      display.height = 0;
+    }
+    applyDisplay();
+  }
+
+  function applyDisplay() {
+    var status = $('displayStatus');
+    if (display.external) {
+      var size = display.width && display.height ? ' · ' + display.width + '×' + display.height : '';
+      status.innerHTML = '<i class="dot ok"></i>已检测到外接屏' + (display.label ? '：' + escapeHtml(display.label) : '') + size;
+      dualEl.disabled = false;
+      dualRow.classList.remove('off');
+      dualEl.checked = !!dualWanted;
+      $('dualHint').textContent = dualWanted
+        ? '平板显示演讲者视图，外接屏显示访客视图，翻页与 iframe 操作同步。'
+        : '双屏已关闭：即使接着外接屏，平板也只显示访客视图全屏。';
+    } else {
+      status.innerHTML = '<i class="dot warn"></i>未检测到外接屏';
+      dualEl.disabled = true;
+      dualRow.classList.add('off');
+      dualEl.checked = false;
+      $('dualHint').textContent = '平板将以访客视图全屏放映；接上 HDMI 后回到这里可切换双屏。';
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+
+  function samePath(a, b) {
+    return String(a || '').replace(/\/+$/, '').toLowerCase() === String(b || '').replace(/\/+$/, '').toLowerCase();
+  }
+
+  function visibleDecks() {
+    var q = searchEl.value.trim().toLowerCase();
+    if (!q) return decks;
+    return decks.filter(function (d) {
+      return (String(d.title || '') + ' ' + String(d.id || '')).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+
+  function renderList() {
+    var rows = visibleDecks();
+    listEl.textContent = '';
+    if (!rows.length) {
+      var empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = decks.length ? '没有匹配的稿子。' : '稿库为空，先在 Mac 的 DeckStage 添加稿库目录。';
+      listEl.appendChild(empty);
+      return;
+    }
+    var frag = document.createDocumentFragment();
+    rows.forEach(function (d) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'deck' + (selected && samePath(selected.id, d.id) ? ' sel' : '');
+      b.setAttribute('role', 'option');
+      b.setAttribute('aria-selected', selected && samePath(selected.id, d.id) ? 'true' : 'false');
+      var title = document.createElement('span');
+      title.className = 't';
+      title.textContent = d.title || '未命名稿子';
+      if (current && samePath(current, d.id)) {
+        var badge = document.createElement('span');
+        badge.className = 'cur';
+        badge.textContent = '正在共享';
+        title.appendChild(badge);
+      }
+      var path = document.createElement('span');
+      path.className = 'p';
+      path.textContent = d.id;
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      if (d.mtime) {
+        var dt = new Date(d.mtime);
+        if (!isNaN(dt.getTime())) meta.textContent = dt.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
+      }
+      b.appendChild(title);
+      b.appendChild(path);
+      if (meta.textContent) b.appendChild(meta);
+      b.onclick = function () { select(d, true); };
+      frag.appendChild(b);
+    });
+    listEl.appendChild(frag);
+  }
+
+  function select(d, reveal) {
+    selected = d;
+    $('selTitle').textContent = d ? (d.title || '未命名稿子') : '—';
+    $('selPath').textContent = d ? (d.id || '') : '';
+    startEl.disabled = busy || !d;
+    renderList();
+    if (reveal) {
+      var sel = listEl.querySelector('.deck.sel');
+      if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function message(text, kind) {
+    var el = $('msg');
+    el.className = kind || '';
+    el.innerHTML = text;
+  }
+
+  async function loadDecks() {
+    $('refresh').disabled = true;
+    message('<span class="spin"></span>读取 Mac 稿库…');
+    try {
+      var r = await fetch('/api/decks', { cache: 'no-store' });
+      if (r.status === 401 || r.status === 403) throw new Error('平板令牌已失效，请回 Mac 重新打开「平板放映」并扫码。');
+      var j = await r.json();
+      if (!r.ok) throw new Error(j && j.error ? j.error : ('HTTP ' + r.status));
+      decks = Array.isArray(j.decks) ? j.decks : [];
+      current = j.current || '';
+      var keep = selected && decks.find(function (d) { return samePath(d.id, selected.id); });
+      var cur = decks.find(function (d) { return samePath(d.id, current); });
+      select(keep || cur || decks[0] || null, false);
+      message(decks.length ? '共 ' + decks.length + ' 份稿子。' : '稿库为空。', decks.length ? '' : 'err');
+    } catch (e) {
+      message(String(e && e.message ? e.message : e), 'err');
+      selected = null;
+      startEl.disabled = true;
+    } finally {
+      $('refresh').disabled = false;
+    }
+  }
+
+  async function start() {
+    if (busy || !selected) return;
+    busy = true;
+    startEl.disabled = true;
+    startEl.textContent = '正在切换稿子…';
+    message('<span class="spin"></span>正在让 Mac 切到《' + escapeHtml(selected.title || '未命名') + '》…');
+    try {
+      var r = await fetch('/api/deck', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: selected.id })
+      });
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok || (j && j.error)) throw new Error((j && j.error) || ('HTTP ' + r.status));
+      var useDual = !!(display.external && dualWanted);
+      message(useDual ? '<span class="spin"></span>启动双屏：平板演讲者 / 外接屏访客…' : '<span class="spin"></span>启动单屏访客全屏…');
+      if (bridge && typeof bridge.startStage === 'function') {
+        bridge.startStage(useDual);
+      } else {
+        location.href = '/deck/index.html' + (useDual ? '?notes=1' : '');
+      }
+    } catch (e) {
+      busy = false;
+      startEl.disabled = false;
+      startEl.textContent = '开始放映';
+      message(String(e && e.message ? e.message : e), 'err');
+    }
+  }
+
+  function move(step) {
+    var rows = visibleDecks();
+    if (!rows.length) return;
+    var idx = -1;
+    for (var i = 0; i < rows.length; i++) if (selected && samePath(rows[i].id, selected.id)) { idx = i; break; }
+    idx = Math.max(0, Math.min(rows.length - 1, idx < 0 ? 0 : idx + step));
+    select(rows[idx], true);
+  }
+
+  window.__padDisplayChanged = function (info) {
+    info = parseInfo(info);
+    if (!info) return;
+    display.external = !!info.external;
+    display.label = info.label || '';
+    display.width = Number(info.width) || 0;
+    display.height = Number(info.height) || 0;
+    if (typeof info.dual === 'boolean') dualWanted = info.dual;
+    applyDisplay();
+  };
+
+  dualEl.onchange = function () {
+    if (dualEl.disabled) return;
+    dualWanted = !!dualEl.checked;
+    try { localStorage.setItem(STORE_DUAL, dualWanted ? '1' : '0'); } catch (e) {}
+    if (bridge && typeof bridge.setDual === 'function') {
+      try { bridge.setDual(dualWanted); } catch (e) {}
+    }
+    applyDisplay();
+  };
+  $('refresh').onclick = loadDecks;
+  $('start').onclick = start;
+  searchEl.oninput = function () {
+    var rows = visibleDecks();
+    if (selected && !rows.some(function (d) { return samePath(d.id, selected.id); })) {
+      if (rows[0]) select(rows[0], false);
+    }
+    renderList();
+  };
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target === searchEl) {
+      if (e.key === 'Escape') { searchEl.value = ''; searchEl.blur(); renderList(); e.preventDefault(); }
+      else if (e.key === 'ArrowDown') { move(1); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { move(-1); e.preventDefault(); }
+      else if (e.key === 'Enter' && !e.isComposing) { start(); e.preventDefault(); }
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { move(e.key === 'ArrowDown' ? 1 : -1); e.preventDefault(); }
+    else if (e.key === 'Enter' || e.key === ' ') { start(); e.preventDefault(); }
+    else if (e.key === '/') { searchEl.focus(); e.preventDefault(); }
+  }, true);
+
+  readDisplay();
+  fetch('/api/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+    $('auth').innerHTML = j && j.ok
+      ? '<i class="dot ok"></i>已连接 Mac · ' + escapeHtml(j.role === 'tablet' ? '平板令牌有效' : j.role)
+      : '<i class="dot err"></i>连接校验失败';
+  }).catch(function () {
+    $('auth').innerHTML = '<i class="dot err"></i>连接不上 Mac';
+  });
+  $('host').textContent = location.host || 'Mac 局域网服务';
+  loadDecks();
+})();
+</script>
+</body>
+</html>

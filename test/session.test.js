@@ -146,3 +146,14 @@ test('updatePointer 实时推送新光标配置到观众与演讲者窗口', () 
     ['presenter', 'stage:pointer-config', 'ring']
   ]);
 });
+
+test('平板共享模式点 Dock 不会重建本机演讲者窗口', () => {
+  const p = session('darwin');
+  p.shareOnly = true;
+  p.presenter = null;
+  let reopened = 0;
+  p.reopenPresenter = () => { reopened += 1; };
+
+  assert.equal(p.bringFront(), false);
+  assert.equal(reopened, 0);
+});

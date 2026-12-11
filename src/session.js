@@ -96,6 +96,7 @@ class Presentation {
     this.remoteEnabled = false;
     this.remoteVisitors = 0;
     this.remoteRemotes = 0;
+    this.shareOnly = false;
     // 遥控端要用的稿子信息：每页标题、台词、建议用时，以及当前页和计时起点
     this.title = readDeckTitle(root);
     this.slides = [];
@@ -104,17 +105,24 @@ class Presentation {
     this.pageAt = Date.now();
   }
 
-  async start(hotReload, layoutTargets = null, startSlide = 0) {
+  async start(hotReload, layoutTargets = null, startSlide = 0, options = {}) {
+    this.shareOnly = !!options.shareOnly;
     ensureStageSyncPreload();
     await this.services.start(); // 稿子自带的后台服务（deckstage.json），先于窗口启动，页面一进来就能连上
     this.server = await startServer(this.root, stablePort(this.root));
-    await session.defaultSession.clearCache();
-    this.blocker = powerSaveBlocker.start('prevent-display-sleep');
+    if (!this.shareOnly) {
+      await session.defaultSession.clearCache();
+      this.blocker = powerSaveBlocker.start('prevent-display-sleep');
+    }
 
     const pageIdx = Number.isInteger(startSlide) && startSlide > 0 ? startSlide : 0;
     const hash = pageIdx > 0 ? `#p${pageIdx + 1}` : '';
     this.cur = pageIdx;
     if (pageIdx > 0) this.t0 = Date.now();
+    if (this.shareOnly) {
+      this.setHotReload(false);
+      return;
+    }
 
     this.target = this.defaultTarget();
     if (layoutTargets && layoutTargets.audience) {
@@ -243,19 +251,20 @@ class Presentation {
 
   // 菜单和稿库底栏用：可选的投屏位置，windowMode 永远是最后一项
   targets() {
+    const target = this.target || { mode: 'window', displayId: screen.getPrimaryDisplay().id };
     const list = this.displays().map((d, i) => ({
       id: String(d.id),
       mode: 'screen',
       displayId: d.id,
       label: `屏幕 ${i + 1} · ${d.label || (d.id === screen.getPrimaryDisplay().id ? '内置显示器' : '外接显示器')} ${d.size.width}×${d.size.height}`,
-      checked: this.target.mode === 'screen' && this.target.displayId === d.id
+      checked: target.mode === 'screen' && target.displayId === d.id
     }));
     list.push({
       id: 'window',
       mode: 'window',
-      displayId: this.target.displayId,
+      displayId: target.displayId,
       label: '窗口模式（共享窗口用）',
-      checked: this.target.mode === 'window'
+      checked: target.mode === 'window'
     });
     return list;
   }
@@ -298,8 +307,9 @@ class Presentation {
   placePresenter() {
     const win = this.presenter;
     if (!win || win.isDestroyed()) return;
-    const audienceDisplay = this.displayById(this.target.displayId) || screen.getPrimaryDisplay();
-    if (this.target.mode === 'screen') {
+    const target = this.target || { mode: 'window', displayId: screen.getPrimaryDisplay().id };
+    const audienceDisplay = this.displayById(target.displayId) || screen.getPrimaryDisplay();
+    if (target.mode === 'screen') {
       const other = this.presenterTarget || this.displays().find((d) => d.id !== audienceDisplay.id);
       if (other && other.id !== audienceDisplay.id) {
         const wa = other.workArea;
@@ -316,6 +326,7 @@ class Presentation {
 
   // 点 Dock 图标时用：把放映的窗口拉回前台（窗口被挪走、最小化或关掉的演讲者窗口都能找回来）
   bringFront() {
+    if (this.shareOnly) return false;
     if (this.presenter && !this.presenter.isDestroyed()) {
       if (this.presenter.isMinimized()) this.presenter.restore();
       this.presenter.show();
@@ -323,6 +334,7 @@ class Presentation {
     } else {
       this.reopenPresenter();
     }
+    return true;
   }
 
   toggleFullscreen() {
@@ -524,6 +536,15 @@ class Presentation {
   toggleRemoteQr(on, info = null) {
     if (!this.presenter || this.presenter.isDestroyed()) return;
     this.presenter.webContents.send('stage:remote-qr', { on: !!on, qr: info && info.qr, url: info && info.base });
+  }
+
+  toggleTabletQr(on, info = null) {
+    if (!this.presenter || this.presenter.isDestroyed()) return;
+    this.presenter.webContents.send('stage:tablet-qr', {
+      on: !!on,
+      qr: info && info.tabletQr,
+      url: info && info.tabletUrl
+    });
   }
 
   toggleBlackout() {

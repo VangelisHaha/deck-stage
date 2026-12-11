@@ -276,6 +276,10 @@ test('访客大屏服务：开放真实幻灯资源、对访客屏蔽演讲台�
 
     const rRes = await request('/?t=' + server.token);
     const remoteCookie = rRes.headers['set-cookie'][0].split(';')[0];
+    const pRes = await request('/?p=' + server.tabletToken);
+    assert.equal(pRes.status, 302);
+    assert.equal(pRes.headers.location, '/pad.html');
+    const tabletCookie = pRes.headers['set-cookie'][0].split(';')[0];
 
     // 访客能加载真实幻灯片与内核脚本
     const deckHtml = await request('/deck/index.html?visitor=1', { cookie: visitorCookie });
@@ -288,8 +292,16 @@ test('访客大屏服务：开放真实幻灯资源、对访客屏蔽演讲台�
     const visitorNotes = await request('/deck/notes.js', { cookie: visitorCookie });
     assert.equal(visitorNotes.status, 200);
     assert.doesNotMatch(visitorNotes.text, /机密演讲台词/);
+    const tabletNotes = await request('/deck/notes.js', { cookie: tabletCookie });
+    assert.match(tabletNotes.text, /机密演讲台词/);
     const remoteNotes = await request('/deck/notes.js', { cookie: remoteCookie });
     assert.match(remoteNotes.text, /机密演讲台词/);
+
+    const pad = await request('/pad.html?mode=presenter', { cookie: tabletCookie });
+    assert.equal(pad.status, 200);
+    assert.match(pad.text, /平板放映/);
+    assert.match(pad.text, /\/api\/decks/);
+    assert.match(pad.text, /DeckStageHost/);
 
     // SSE 状态推送：遥控端保留台词，访客端剥离台词且能收到实时 pointer 事件
     server.broadcast({ live: true, deckId: '1:0', page: 0, total: 1, slide: { t: '首页', text: '机密演讲台词不能给访客看' } });
@@ -299,6 +311,8 @@ test('访客大屏服务：开放真实幻灯资源、对访客屏蔽演讲台�
 
     const remoteState = await request('/api/events', { cookie: remoteCookie, waitEvent: 'state' });
     assert.match(remoteState.text, /机密演讲台词/);
+    const tabletState = await request('/api/events', { cookie: tabletCookie, waitEvent: 'state' });
+    assert.match(tabletState.text, /机密演讲台词/);
 
     const pointerStreamPromise = request('/api/events', { cookie: visitorCookie, waitEvent: 'pointer' });
     setTimeout(() => server.broadcastEvent('pointer', { k: 'm', x: 0.4, y: 0.6 }, 'visitor'), 40);

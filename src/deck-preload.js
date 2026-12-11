@@ -16,12 +16,12 @@ html.stage-idle, html.stage-idle * { cursor: none !important; }
 html.stage-fs #stage-drag { display: none; }
 #stage-black { position: fixed; inset: 0; background: #000; z-index: 2147483646; display: none; }
 #stage-black.on { display: block; }
-#stage-visitor-qr, #stage-remote-qr { position: fixed; inset: 0; z-index: 2147483645; display: none; align-items: center; justify-content: center; background: rgba(15,15,14,.94); color: #F1EEE6; }
-#stage-visitor-qr.on, #stage-remote-qr.on { display: flex; }
-#stage-visitor-qr .qr-card, #stage-remote-qr .qr-card { width: min(420px, 80vw); padding: 28px; background: #F1EEE6; color: #0F0F0E; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,.55); }
-#stage-visitor-qr img, #stage-remote-qr img { width: 260px; height: 260px; display: block; margin: 18px auto; background: #FAF8F3; }
-#stage-visitor-qr .qr-title, #stage-remote-qr .qr-title { font: 700 22px Georgia, "Songti SC", serif; }
-#stage-visitor-qr .qr-hint, #stage-remote-qr .qr-hint { font: 12px "SF Mono", ui-monospace, Menlo, monospace; color: #666; line-height: 1.6; }
+#stage-visitor-qr, #stage-remote-qr, #stage-tablet-qr { position: fixed; inset: 0; z-index: 2147483645; display: none; align-items: center; justify-content: center; background: rgba(15,15,14,.94); color: #F1EEE6; }
+#stage-visitor-qr.on, #stage-remote-qr.on, #stage-tablet-qr.on { display: flex; }
+#stage-visitor-qr .qr-card, #stage-remote-qr .qr-card, #stage-tablet-qr .qr-card { width: min(420px, 80vw); padding: 28px; background: #F1EEE6; color: #0F0F0E; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,.55); }
+#stage-visitor-qr img, #stage-remote-qr img, #stage-tablet-qr img { width: 260px; height: 260px; display: block; margin: 18px auto; background: #FAF8F3; }
+#stage-visitor-qr .qr-title, #stage-remote-qr .qr-title, #stage-tablet-qr .qr-title { font: 700 22px Georgia, "Songti SC", serif; }
+#stage-visitor-qr .qr-hint, #stage-remote-qr .qr-hint, #stage-tablet-qr .qr-hint { font: 12px "SF Mono", ui-monospace, Menlo, monospace; color: #666; line-height: 1.6; }
 /* 访客二维码角标模式：挂在右下角，不遮挡大屏正文，晚到听众可随时补扫 */
 #stage-visitor-qr.corner { display: flex; inset: auto 24px 52px auto; background: transparent; pointer-events: none; }
 #stage-visitor-qr.corner .qr-card { width: 156px; padding: 10px 10px 8px; border: 2px solid #0F0F0E; box-shadow: 0 12px 32px rgba(0,0,0,.55); }
@@ -330,6 +330,7 @@ function initPresenter(styleEl) {
 
   // 二维码开关：未提前在稿库开启时，点击也会自动启动局域网服务并展示二维码
   const remoteQr = addQrLayer('stage-remote-qr', '手机控制', '扫码后可翻页、跳页、黑屏和调整台词字号<br>按 R 或再次点击“手机控制”即可收起');
+  const tabletQr = addQrLayer('stage-tablet-qr', '平板放映', '用 DeckStage App 扫码，平板直接运行本机真实舞台<br>课程、iframe、互动和发卡都走这台 Mac');
   let remoteEnabled = false;
   let visitorCount = 0;
   let remoteCount = 0;
@@ -356,6 +357,12 @@ function initPresenter(styleEl) {
     ipcRenderer.send('stage:remote-qr', on);
   };
 
+  const toggleTabletQr = (force) => {
+    const on = typeof force === 'boolean' ? force : !tabletQr.classList.contains('on');
+    if (on && !remoteEnabled) say('正在开启平板放映服务…');
+    ipcRenderer.send('stage:tablet-qr', on);
+  };
+
   const cycleVisitorQr = (forceMode) => {
     let nextMode = forceMode;
     if (!nextMode) {
@@ -371,7 +378,8 @@ function initPresenter(styleEl) {
 
   const remoteBtn = btn('手机控制', 'R', () => toggleRemoteQr());
   const visitorBtn = btn('访客入口', 'V', () => cycleVisitorQr());
-  bar.append(tocBtn, layoutBtn, ptrBtn, penBtn, clearBtn, helpBtn, remoteBtn, visitorBtn, sp, fontDn, fontUp);
+  const tabletBtn = btn('平板放映', 'T', () => toggleTabletQr());
+  bar.append(tocBtn, layoutBtn, ptrBtn, penBtn, clearBtn, helpBtn, remoteBtn, visitorBtn, tabletBtn, sp, fontDn, fontUp);
 
   // ---- 现场互动结果面板（仅在当前页声明了 data-interaction 时显示） ----
   const renderInteractions = () => {
@@ -425,6 +433,12 @@ function initPresenter(styleEl) {
     remoteQr.classList.toggle('on', on);
     remoteBtn.classList.toggle('on', on);
   });
+  ipcRenderer.on('stage:tablet-qr', (_e, data) => {
+    const on = !!(data && typeof data === 'object' ? data.on : data);
+    if (data && data.qr) tabletQr.querySelector('img').src = data.qr;
+    tabletQr.classList.toggle('on', on);
+    tabletBtn.classList.toggle('on', on);
+  });
   ipcRenderer.on('stage:visitor-qr-state', (_e, data) => {
     if (data && data.mode) { visitorQrMode = data.mode; updateRemoteButtons(); }
   });
@@ -435,6 +449,7 @@ function initPresenter(styleEl) {
     if (data && Array.isArray(data.interactions)) liveInteractions = data.interactions;
     if (!remoteEnabled) {
       if (remoteQr.classList.contains('on')) { remoteQr.classList.remove('on'); remoteBtn.classList.remove('on'); }
+      if (tabletQr.classList.contains('on')) { tabletQr.classList.remove('on'); tabletBtn.classList.remove('on'); }
       if (visitorQrMode !== 'off') visitorQrMode = 'off';
     } else if (data && data.visitorQrMode) {
       visitorQrMode = data.visitorQrMode;
@@ -446,7 +461,7 @@ function initPresenter(styleEl) {
   ipcRenderer.send('stage:remote-status-get');
 
   // ---- 操作指引 ----
-  const HINT_IDLE = [['F', '全屏/窗口'], ['D', '换屏'], ['B', '黑屏'], ['P', '回到本窗'], ['G', '目录'], ['K', '光标'], ['R', '手机控制'], ['V', '访客二维码'], ['?', '全部快捷键']];
+  const HINT_IDLE = [['F', '全屏/窗口'], ['D', '换屏'], ['B', '黑屏'], ['P', '回到本窗'], ['G', '目录'], ['K', '光标'], ['R', '手机控制'], ['V', '访客二维码'], ['T', '平板放映'], ['?', '全部快捷键']];
   let tocOpen = false;
   let subframeTyping = false;
 
@@ -469,7 +484,7 @@ function initPresenter(styleEl) {
   };
   const HELP = [
     ['放映（观众屏幕）', [['F', '观众窗口 全屏 / 窗口模式'], ['D', '观众窗口换到下一块屏幕'], ['B', '黑屏，再按恢复'], ['P', '回到演讲者窗口'], ['← →  空格', '翻页'], ['Esc', '退出输入焦点 / 退出全屏；窗口模式连按两次结束放映']]],
-    ['演讲者窗口', [['G', '打开目录（搜页码 / 标题 / 拼音首字母）；Esc 收起'], ['数字 + 回车', '直接跳到第几页'], ['L', '切换布局：均衡 / 画面优先 / 台词优先'], ['+  -', '台词字号'], ['K', '实时切换投屏光标样式与大小'], ['鼠标移入当前页', '观众屏与访客端同步显示光标（含内嵌网页）'], ['Shift + 拖动', '在画面上划线（内嵌网页上也可直接划）'], ['E', '画笔常开 / 关闭'], ['C', '清除笔迹（翻页也会清）'], ['R', '显示/隐藏手机控制二维码（自动开启）'], ['V', '切换访客二维码：全屏大图 → 右下角角标 → 关闭'], ['?', '打开本说明；Esc 或 ✕ 关闭']]]
+    ['演讲者窗口', [['G', '打开目录（搜页码 / 标题 / 拼音首字母）；Esc 收起'], ['数字 + 回车', '直接跳到第几页'], ['L', '切换布局：均衡 / 画面优先 / 台词优先'], ['+  -', '台词字号'], ['K', '实时切换投屏光标样式与大小'], ['鼠标移入当前页', '观众屏与访客端同步显示光标（含内嵌网页）'], ['Shift + 拖动', '在画面上划线（内嵌网页上也可直接划）'], ['E', '画笔常开 / 关闭'], ['C', '清除笔迹（翻页也会清）'], ['R', '显示/隐藏手机控制二维码（自动开启）'], ['V', '切换访客二维码：全屏大图 → 右下角角标 → 关闭'], ['T', '显示/隐藏平板放映二维码（真实舞台 + 本机代理）'], ['?', '打开本说明；Esc 或 ✕ 关闭']]]
   ];
   const buildHelp = () => {
     const hd = el('div', null, 'hd');
@@ -868,6 +883,7 @@ function initPresenter(styleEl) {
       case 'c': eat(e); clearInk(); say('已清除笔迹'); break;
       case 'r': eat(e); toggleRemoteQr(); break;
       case 'v': eat(e); cycleVisitorQr(); break;
+      case 't': eat(e); toggleTabletQr(); break;
       case '+': case '=': eat(e); setFont(font + 1); break;
       case '-': case '_': eat(e); setFont(font - 1); break;
       default: break;

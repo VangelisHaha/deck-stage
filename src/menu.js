@@ -4,7 +4,7 @@
 const { Menu, app } = require('electron');
 
 function buildMenu({ presentation, hotReload, actions }) {
-  const live = !!presentation;
+  const live = !!presentation && !presentation.shareOnly;
   const shown = (label, accelerator, click) => ({ label, accelerator, registerAccelerator: false, enabled: live, click });
 
   const stageMenu = [

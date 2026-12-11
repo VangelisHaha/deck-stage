@@ -22,6 +22,8 @@
   let orientMode = store.get('ds.visitor.orient', 'landscape') === 'fit' ? 'fit' : 'landscape';
   let hudTimer = 0;
   let lastIxSlide = -1;
+  let role = 'visitor';
+  let tabletMode = false;
   const submitted = new Map(); // id -> submitted answer
   const pendingDom = [];
   const pendingMedia = [];
@@ -91,6 +93,81 @@
     try { return $('stageFrame').contentWindow; } catch (e) { return null; }
   }
 
+  function isInteractiveTarget(el) {
+    return !!(el && el.closest && el.closest('button, a[href], input, select, textarea, summary, details, label, [role="button"], [contenteditable="true"]'));
+  }
+
+  let lastProbeAt = 0;
+  function probeTabletService(force) {
+    const doc = frameDoc();
+    if (!doc) return;
+    const st = doc.querySelector('[data-svc-st]');
+    if (!st) return;
+    const now = Date.now();
+    if (!force && now - lastProbeAt < 2500) return;
+    lastProbeAt = now;
+    st.className = 'svc-st';
+    st.textContent = '正在探测本机发卡服务 (127.0.0.1:8899)…';
+    fetch('/_local/8899/health', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j && j.ok) {
+          st.className = 'svc-st ok';
+          st.textContent = `● 发卡服务在线（${j.host || 'local'} · lark-cli ${j.lark ? '就绪' : '未找到'}）`;
+        } else {
+          st.className = 'svc-st err';
+          st.textContent = '× 发卡服务状态异常';
+        }
+      })
+      .catch(() => {
+        st.className = 'svc-st err';
+        st.textContent = '× 服务未启动（请确认 DeckStage 已启动本机服务）';
+      });
+  }
+
+  function padCommand(cmd) {
+    fetch('/api/pad', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cmd })
+    }).catch(() => {});
+  }
+
+  // 平板放映端：点左右边缘或横扫翻页，翻页命令回到 Mac 讲者窗口，再经 SSE 同步回平板。
+  function installTabletBridge(doc) {
+    if (!doc || doc.__dsPadBound) return;
+    doc.__dsPadBound = true;
+    let sx = 0;
+    let sy = 0;
+    let swiped = false;
+    doc.addEventListener('pointerdown', (e) => {
+      sx = e.clientX;
+      sy = e.clientY;
+      swiped = false;
+    }, true);
+    doc.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.abs(dx) >= 90 && Math.abs(dx) > Math.abs(dy) * 1.6 && !isInteractiveTarget(e.target)) {
+        swiped = true;
+        padCommand(dx < 0 ? 'next' : 'prev');
+      }
+    }, true);
+    doc.addEventListener('click', (e) => {
+      if (swiped) { swiped = false; return; }
+      if (e.target.closest('[data-svc-ping]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        probeTabletService(true);
+        return;
+      }
+      if (isInteractiveTarget(e.target)) return;
+      const w = doc.documentElement.clientWidth || window.innerWidth;
+      if (e.clientX < w * 0.18) padCommand('prev');
+      else if (e.clientX > w * 0.82) padCommand('next');
+    }, true);
+  }
+
   function syncFramePage(page) {
     const cw = frameWin();
     if (!cw || typeof cw.__go !== 'function') return;
@@ -118,6 +195,8 @@
     );
     frameHover = Sync.makeHoverMirror(() => doc.getElementById('stage'));
     doc.addEventListener('pointerdown', () => wakeHud(), { capture: true, passive: true });
+    if (tabletMode) installTabletBridge(doc);
+    if (tabletMode) setTimeout(() => probeTabletService(false), 600);
 
     if (state && state.live) {
       syncFramePage(state.page || 0);
@@ -293,6 +372,11 @@
     }
 
     renderInteractions(s);
+    if (tabletMode && s.page === 17) {
+      const doc = frameDoc();
+      const st = doc && doc.querySelector('[data-svc-st]');
+      if (st && !st.classList.contains('ok')) setTimeout(() => probeTabletService(false), 400);
+    }
     applyLayout();
     if (wasHidden) wakeHud();
   }
@@ -300,7 +384,7 @@
   function connect() {
     if (es) es.close();
     $('conn').hidden = true;
-    fetch('/api/me').then((r) => {
+    fetch('/api/me').then(async (r) => {
       if (r.status === 401) {
         $('liveShell').hidden = true;
         $('idle').hidden = false;
@@ -308,6 +392,10 @@
         $('idleSub').textContent = '二维码已更新，请重新扫描大屏上的访客二维码。';
         return;
       }
+      const me = await r.json().catch(() => ({}));
+      role = me.role || 'visitor';
+      tabletMode = role === 'tablet';
+      document.body.classList.toggle('role-tablet', tabletMode);
       es = new EventSource('/api/events');
       es.addEventListener('state', (e) => {
         $('conn').hidden = true;

@@ -49,6 +49,8 @@ const remote = new RemoteServer({
   onCommand: (cmd) => (presentation ? presentation.remoteCommand(cmd) : false),
   onInteraction: (event) => (presentation ? presentation.remoteInteraction(event) : { ok: false, error: '当前没有放映' }),
   getDeckRoot: () => (presentation ? presentation.root : null),
+  onDecks: () => padDecks(),
+  onSelectDeck: (id) => selectSharedDeck(id),
   onChange: () => { pushState(); if (presentation) presentation.setRemoteStatus(remote.summary()); remoteBroadcast(); }
 });
 
@@ -87,6 +89,7 @@ function buildState() {
     plan: planInfo(),
     version: app.getVersion(),
     presenting: !!presentation,
+    sharing: !!(presentation && presentation.shareOnly),
     exporting: Object.fromEntries(exporting),
     remote: remote.summary(),
     toast: toastText,
@@ -280,11 +283,74 @@ async function startPresentation(dir, layoutTargets = null, startSlide = 0) {
     if (library && !library.isDestroyed()) library.hide();
     rebuildMenu();
   } catch (e) {
+    console.error('放映启动失败', e && e.stack ? e.stack : e);
     const p = presentation;
     presentation = null;
     if (p) p.end();
     dialog.showErrorBox('放映启动失败', String(e && e.message ? e.message : e));
   }
+}
+
+// 平板独立放映：Mac 只提供稿子、后台服务与局域网代理，不开观众/演讲者窗口。
+async function sharePresentation(dir) {
+  if (presentation) {
+    if (presentation.shareOnly && samePath(presentation.root, resolveDeckRoot(dir))) {
+      await ensureRemoteStarted();
+      return remote.info();
+    }
+    return { error: '正在放映，先结束当前放映' };
+  }
+  if (!(await syncRemoteDeck(dir, '平板共享'))) return { error: '远端稿子同步失败' };
+  const root = resolveDeckRoot(dir);
+  if (!root) return { error: '不是稿子目录' };
+  store.touchRecent(root);
+  const own = remoteDecks.owner(root);
+  presentation = new Presentation(root, {
+    confirmServices,
+    resync: own ? () => remoteDecks.sync(root) : null,
+    getPointer: () => ({ value: store.read().pointer, ...pointerCatalog() }),
+    onChange: () => { rebuildMenu(); pushState(); remoteBroadcast(); },
+    onEnd: () => {
+      presentation = null;
+      rebuildMenu();
+      pushState();
+      remoteBroadcast();
+    }
+  });
+  try {
+    await presentation.start(false, null, 0, { shareOnly: true });
+    await ensureRemoteStarted();
+    rebuildMenu();
+    pushState();
+    return remote.info();
+  } catch (e) {
+    console.error('平板共享启动失败', e && e.stack ? e.stack : e);
+    const p = presentation;
+    presentation = null;
+    if (p) p.end();
+    return { error: String(e && e.message ? e.message : e) };
+  }
+}
+
+function padDecks() {
+  const s = buildState();
+  return {
+    decks: s.decks.map((d) => ({ id: d.dir, title: d.title, mtime: d.mtime, root: d.root || '' })),
+    current: presentation && presentation.shareOnly ? presentation.root : null
+  };
+}
+
+async function selectSharedDeck(id) {
+  if (!presentation || !presentation.shareOnly) return { error: '当前不是平板共享模式' };
+  const root = resolveDeckRoot(id);
+  if (!root) return { error: '这份稿子不存在或还没同步' };
+  if (samePath(presentation.root, root)) return { ok: true, current: root };
+  const old = presentation;
+  presentation = null;
+  await old.end();
+  const info = await sharePresentation(root);
+  if (info && info.error) return info;
+  return { ok: true, current: root };
 }
 
 // ---------- 导出（稿库里每一行的 ZIP / PPTX） ----------
@@ -390,8 +456,12 @@ function showLibrary() {
       sandbox: true
     }
   });
-  library.loadFile(path.join(__dirname, 'renderer', 'library.html'));
   library.once('ready-to-show', () => library.show());
+  // 本地稿库加载很快，ready-to-show 可能早于监听注册；did-finish-load 再兜底显示一次。
+  library.webContents.once('did-finish-load', () => {
+    if (library && !library.isDestroyed() && !library.isVisible()) library.show();
+  });
+  library.loadFile(path.join(__dirname, 'renderer', 'library.html'));
   library.on('focus', () => { // 回到窗口时重新扫描，skill 刚生成的稿子会自动出现；远端稿库超过 30 秒没刷新就顺便刷新
     pushState();
     remoteDecks.refreshAll(remoteRoots(store.read().roots), { onlyStale: true });
@@ -475,6 +545,11 @@ ipcMain.handle('stage:refresh-remote', (_e, spec) => { remoteDecks.refreshAll(sp
 ipcMain.handle('stage:select', (_e, dir) => { selectedDir = dir; });
 ipcMain.handle('stage:export', (_e, dir, kind) => exportDeck(dir, kind));
 ipcMain.handle('stage:open', (_e, dir, layoutTargets, startSlide) => startPresentation(dir, layoutTargets, startSlide));
+ipcMain.handle('stage:share', (_e, dir) => sharePresentation(dir));
+ipcMain.handle('stage:share-stop', async () => {
+  if (presentation && presentation.shareOnly) await presentation.end();
+  return true;
+});
 ipcMain.handle('stage:reveal', (_e, dir) => {
   if (remoteDecks.owner(dir) && !isDeckDir(dir)) return toast('这份远端稿子还没同步到本机，放映或导出一次就会同步');
   shell.showItemInFolder(dir);
@@ -513,6 +588,11 @@ ipcMain.on('stage:remote-qr', async (e, on) => {
   if (on) await ensureRemoteStarted();
   presentation.toggleRemoteQr(on, on ? await remote.info() : null);
 });
+ipcMain.on('stage:tablet-qr', async (e, on) => {
+  if (!fromPresenter(e)) return;
+  if (on) await ensureRemoteStarted();
+  presentation.toggleTabletQr(on, on ? await remote.info() : null);
+});
 // 演讲者窗口载入后主动要一次遥控状态（放映开始时窗口还没加载完，onChange 推的那次会丢）
 ipcMain.on('stage:remote-status-get', (e) => {
   if (presentation && presentation.presenter && e.sender === presentation.presenter.webContents) presentation.setRemoteStatus(remote.summary());
@@ -527,7 +607,11 @@ app.on('open-url', (e, url) => {
 });
 app.on('second-instance', (_e, argv) => handleArgv(argv));
 app.on('before-quit', () => { remote.stop(); });
-app.on('activate', () => { if (presentation) presentation.bringFront(); else showLibrary(); });
+app.on('activate', () => {
+  // 平板共享没有本机放映窗口，点 Dock 图标应回到稿库，而不是重建演讲者窗口。
+  if (presentation && !presentation.shareOnly) presentation.bringFront();
+  else showLibrary();
+});
 app.on('window-all-closed', () => { if (!presentation) app.quit(); });
 
 app.whenReady().then(() => {

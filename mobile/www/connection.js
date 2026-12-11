@@ -15,16 +15,19 @@
     }
     if (url.pathname !== '/' || url.hash) throw new Error('请使用电脑「手机遥控」面板显示的地址');
     if (!hasScheme && !/:\d+(?:[/?]|$)/.test(input)) url.port = '18899';
-    // 只保留配对令牌；不在保存的历史地址中存令牌。
+    // 只保留配对令牌（遥控 t / 平板放映 p）；不在保存的历史地址中存令牌。
     const token = url.searchParams.get('t');
+    const pad = url.searchParams.get('p');
     url.search = '';
     if (token) url.searchParams.set('t', token);
+    else if (pad) url.searchParams.set('p', pad);
     return url.href;
   }
   function normalizeScanResult(value) {
     try {
       const url = normalizeAddress(value);
-      if (!new URL(url).searchParams.get('t')) throw new Error('missing token');
+      const parsed = new URL(url);
+      if (!parsed.searchParams.get('t') && !parsed.searchParams.get('p')) throw new Error('missing token');
       return url;
     } catch (_) { throw new Error('请扫描 DeckStage 电脑端「手机遥控」面板的二维码'); }
   }

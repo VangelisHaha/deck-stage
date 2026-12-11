@@ -21,7 +21,7 @@ test('Windows 协议打开与最近放映匹配已扫描稿子，不重复登记
     getPath: (key) => w.locations[key], getVersion: () => '0.5.1', getAppPath: () => 'C:/DeckStageApp'
   });
   class Window extends EventEmitter {
-    constructor() { super(); this.webContents = { send() {} }; }
+    constructor() { super(); this.webContents = { send() {}, once() {} }; }
     isDestroyed() { return false; }
     loadFile() {}
     show() {}
