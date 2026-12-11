@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, screen, shell } = require('electron');
 const store = require('./store');
@@ -44,13 +45,17 @@ const previews = new Previews({
   onUpdate: (dir) => { if (library && !library.isDestroyed()) library.webContents.send('stage:preview-update', dir); }
 });
 
-// 手机遥控：默认关闭，需要时在稿库里手动开启。放映状态变化时广播给所有已连手机。
+// 设备连接：Mac 启动后自动恢复局域网服务；设备配对一次后长期保留。
 const remote = new RemoteServer({
   onCommand: (cmd) => (presentation ? presentation.remoteCommand(cmd) : false),
   onInteraction: (event) => (presentation ? presentation.remoteInteraction(event) : { ok: false, error: '当前没有放映' }),
   getDeckRoot: () => (presentation ? presentation.root : null),
   onDecks: () => padDecks(),
   onSelectDeck: (id) => selectSharedDeck(id),
+  loadDevices: () => store.read().remoteDevices || {},
+  saveDevices: (devices) => store.update((c) => { c.remoteDevices = devices || {}; }),
+  name: os.hostname().replace(/\.local$/i, ''),
+  version: app.getVersion(),
   onChange: () => { pushState(); if (presentation) presentation.setRemoteStatus(remote.summary()); remoteBroadcast(); }
 });
 
@@ -90,6 +95,8 @@ function buildState() {
     version: app.getVersion(),
     presenting: !!presentation,
     sharing: !!(presentation && presentation.shareOnly),
+    shareDeckTitle: presentation && presentation.shareOnly ? readDeckTitle(presentation.root) : '',
+    shareDeckRoot: presentation && presentation.shareOnly ? presentation.root : '',
     exporting: Object.fromEntries(exporting),
     remote: remote.summary(),
     toast: toastText,
@@ -341,9 +348,14 @@ function padDecks() {
 }
 
 async function selectSharedDeck(id) {
-  if (!presentation || !presentation.shareOnly) return { error: '当前不是平板共享模式' };
   const root = resolveDeckRoot(id);
   if (!root) return { error: '这份稿子不存在或还没同步' };
+  if (presentation && !presentation.shareOnly) return { error: '电脑正在本机放映，请先结束当前放映' };
+  if (!presentation) {
+    const info = await sharePresentation(root);
+    if (info && info.error) return info;
+    return { ok: true, current: root };
+  }
   if (samePath(presentation.root, root)) return { ok: true, current: root };
   const old = presentation;
   presentation = null;
@@ -565,7 +577,14 @@ async function ensureRemoteStarted() {
 
 ipcMain.handle('stage:remote-get', () => remote.info());
 ipcMain.handle('stage:remote-toggle', async (_e, on) => {
-  if (on) { await remote.start(); remoteBroadcast(); } else await remote.stop();
+  if (on) {
+    await remote.start();
+    store.update((c) => { c.remoteEnabled = true; });
+    remoteBroadcast();
+  } else {
+    await remote.stop();
+    store.update((c) => { c.remoteEnabled = false; });
+  }
   if (presentation) presentation.setRemoteStatus(remote.summary());
   pushState();
 });
@@ -634,6 +653,12 @@ app.whenReady().then(() => {
   rebuildMenu();
   showLibrary();
   updateManager.start();
+  if (store.read().remoteEnabled !== false) {
+    ensureRemoteStarted().catch((e) => {
+      console.error('设备连接启动失败', e && e.stack ? e.stack : e);
+      toast('设备连接启动失败，请在左下角「设备连接」里重试');
+    });
+  }
   remoteDecks.refreshAll(remoteRoots(store.read().roots));
   handleArgv(process.argv);
   for (const u of pendingUrls.splice(0)) handleUrl(u);

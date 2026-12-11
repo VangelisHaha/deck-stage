@@ -71,7 +71,7 @@ public class RemoteActivity extends Activity {
     private boolean displayListenerRegistered;
     private Object backCallback;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private final Runnable connectionTimeout = () -> showError("连接超时。请确认电脑遥控已开启，手机与电脑连接同一个 Wi-Fi。");
+    private final Runnable connectionTimeout = () -> showError("连接超时。请确认电脑「设备连接」已开启，平板与电脑连接同一个 Wi-Fi。");
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -139,7 +139,7 @@ public class RemoteActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) showError("连不上电脑。请检查同一 Wi-Fi、遥控开关、地址和电脑防火墙。");
+                if (request.isForMainFrame()) showError("连不上电脑。请检查同一 Wi-Fi、「设备连接」开关、地址和电脑防火墙。");
             }
 
             @Override

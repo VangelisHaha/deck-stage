@@ -1,6 +1,6 @@
 {
   "appId": "com.vangelis.deckstage.remote",
-  "appName": "DeckStage 遥控",
+  "appName": "DeckStage 演示",
   "webDir": "www",
   "server": {
     "cleartext": true

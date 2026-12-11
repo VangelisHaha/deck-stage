@@ -18,7 +18,7 @@
       新建、改稿交给 Agent 的 skill
       <button id="openSkills" class="link-signal">新建 / 编辑 → 安装 skill</button>
     </div>
-    <button id="openRemote" class="remote-btn"><span id="remoteDot" class="dot"></span><span id="remoteText">手机遥控 · 关</span></button>
+    <button id="openRemote" class="remote-btn"><span id="remoteDot" class="dot"></span><span id="remoteText">设备连接 · 关</span></button>
     <button id="addRoot" class="link-paper">+ 添加稿库目录</button>
     <button id="installDemo" class="link-paper rail-gap" hidden>+ 安装示例稿</button>
     <button id="addRemoteRoot" class="link-paper rail-gap">+ 添加远端目录（SSH）</button>
@@ -44,7 +44,7 @@
       <button id="togglePreview" class="link-paper">预览</button>
       <button id="reveal" class="link-paper">在 Finder 中显示</button>
       <button id="openPlaySetup" class="link-paper">光标与屏幕</button>
-      <button id="shareTablet" class="link-paper">平板放映</button>
+      <button id="shareTablet" class="link-paper">设备连接</button>
       <button id="play" class="play">开始放映　⏎</button>
     </footer>
   </main>
@@ -151,8 +151,8 @@
   <div class="sheet">
     <div class="sheet-head">
       <div>
-        <h2>手机遥控与平板放映</h2>
-        <p class="muted">连同一个 Wi-Fi，讲者扫码可翻页看台词；平板扫「平板独立放映」后自己当放映主机，外接屏接平板即可，Mac 只提供稿子和发卡等后台服务。</p>
+        <h2>设备连接</h2>
+        <p class="muted">Mac 保持开启即可。手机、访客或平板连同一个 Wi-Fi，首次配对后会记住这台电脑；平板之后可直接选这里的任意课件放映。</p>
       </div>
       <button id="closeRemote" class="link-ink">关闭 Esc</button>
     </div>
@@ -168,12 +168,16 @@
       </div>
       <div class="info-col">
         <div class="row-head">
-          <div><div class="strong">允许局域网连接</div><div class="muted small">每次开启重新生成令牌与配对码</div></div>
-          <button id="remoteToggle" class="switch" aria-label="开关手机遥控"></button>
+          <div><div class="strong">允许局域网连接</div><div class="muted small">已配对设备持久保留，Mac 重启后仍可连接</div></div>
+          <button id="remoteToggle" class="switch" aria-label="开关设备连接"></button>
         </div>
         <div id="remoteOn">
+          <section id="shareNow" hidden>
+            <div class="row-head"><span class="label ink">设备正在放映</span><button id="stopShare" class="link-ink">结束放映</button></div>
+            <div id="shareNowTitle" class="share-now-title"></div>
+          </section>
           <section>
-            <span class="label ink">PAIRING CODE · 遥控配对码</span>
+            <span class="label ink">PAIRING CODE · 新设备配对码</span>
             <div id="pairCode" class="code"></div>
             <div id="hostSelectRow" class="url-row" hidden>
               <span class="mono muted url-text">局域网网卡（二维码与链接跟随切换）</span>
@@ -184,11 +188,11 @@
             <div id="tabletRow" class="url-row" hidden><span id="tabletUrl" class="mono muted url-text"></span><button id="copyTabletUrl" class="link-ink">复制平板链接</button></div>
           </section>
           <section>
-            <div class="row-head"><span class="label ink">已连接设备</span><button id="resetPair" class="link-ink">重置配对</button></div>
+            <div class="row-head"><span class="label ink">已配对设备</span><button id="resetPair" class="link-ink">清空配对</button></div>
             <div id="devices"></div>
           </section>
         </div>
-        <p id="remoteOff" class="muted small">关闭状态下，局域网设备无法访问电脑；放映时按 R 或 V 会自动开启。</p>
+        <p id="remoteOff" class="muted small">关闭后局域网设备无法访问这台 Mac；下次启动仍保持关闭。</p>
       </div>
     </div>
     <p class="muted small">局域网内是明文 HTTP，只在可信的 Wi-Fi 下使用。</p>

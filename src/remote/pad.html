@@ -8,6 +8,7 @@
 <style>
   :root{--ink:#0f0f0e;--paper:#f5f1e8;--muted:#a9a49a;--line:#2d2c29;--line2:#45433e;--signal:#ff4f1f;--ok:#79c98b;--warn:#e2b65c;--err:#f07a6a}
   *{box-sizing:border-box}
+  [hidden]{display:none!important}
   html,body{height:100%;margin:0;background:var(--ink);color:var(--paper);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif;overflow:hidden}
   button,input{font:inherit}
   body{display:flex;flex-direction:column}
@@ -56,6 +57,18 @@
   #msg{min-height:18px;margin-top:10px;color:var(--muted);font-size:12px;line-height:1.5;word-break:break-word}
   #msg.err{color:var(--err)}
   #msg.ok{color:var(--ok)}
+  .pair-panel{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,15,14,.94)}
+  .pair-card{width:min(460px,100%);border:1px solid var(--line2);background:var(--ink);padding:28px 30px 26px;box-shadow:0 24px 80px rgba(0,0,0,.45)}
+  .pair-card h2{margin:8px 0 10px;font:600 28px/1.2 Georgia,"Songti SC",serif}
+  .pair-card p{margin:8px 0;color:var(--muted);font-size:13px;line-height:1.65}
+  .pair-card b{color:var(--paper);font-weight:600}
+  .pair-card form{display:flex;gap:8px;margin-top:18px}
+  .pair-card input{min-width:0;flex:1;height:48px;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--paper);font:22px "SF Mono",ui-monospace,Menlo,monospace;letter-spacing:6px;text-align:center;outline:none;border-radius:2px}
+  .pair-card input:focus{border-color:var(--signal)}
+  .pair-card form button{height:48px;padding:0 18px;border:1px solid var(--signal);background:var(--signal);color:#121212;font-weight:700;cursor:pointer;border-radius:2px}
+  .pair-card form button:disabled{opacity:.5;cursor:wait}
+  .pair-msg{min-height:20px;margin-top:10px!important;color:var(--err)!important}
+  .pair-msg.ok{color:var(--ok)!important}
   .spin{display:inline-block;width:11px;height:11px;border:1px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-1px;margin-right:6px}
   @keyframes sp{to{transform:rotate(360deg)}}
   @media (max-width:760px){
@@ -108,6 +121,20 @@
   </aside>
 </main>
 
+<section id="pairPanel" class="pair-panel" hidden>
+  <div class="pair-card">
+    <div class="label">首次连接</div>
+    <h2>配对这台 Mac</h2>
+    <p>电脑：<b id="pairName">正在读取…</b></p>
+    <p>在 Mac 的 DeckStage 左下角打开「设备连接」，输入面板上的 6 位配对码。配对一次后会长期保留。</p>
+    <form id="pairForm">
+      <input id="pairCode" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="000000" aria-label="配对码">
+      <button id="pairSubmit" type="submit">配对并读取稿库</button>
+    </form>
+    <p id="pairMsg" class="pair-msg"></p>
+  </div>
+</section>
+
 <script>
 (function () {
   'use strict';
@@ -119,6 +146,7 @@
   var display = { external: false, label: '', width: 0, height: 0, dual: true };
   var dualWanted = true;
   var busy = false;
+  var computerName = '';
   try { var saved = localStorage.getItem(STORE_DUAL); if (saved !== null) dualWanted = saved === '1'; } catch (e) {}
 
   var $ = function (id) { return document.getElementById(id); };
@@ -256,14 +284,33 @@
     el.innerHTML = text;
   }
 
+  function showPair(errText) {
+    $('pairPanel').hidden = false;
+    $('pairName').textContent = computerName || location.host || '这台 Mac';
+    $('pairMsg').className = 'pair-msg' + (errText ? '' : ' ok');
+    $('pairMsg').textContent = errText || '输入 Mac 上显示的 6 位配对码。';
+    startEl.disabled = true;
+    setTimeout(function () { try { $('pairCode').focus(); } catch (e) {} }, 60);
+  }
+
+  function hidePair() {
+    $('pairPanel').hidden = true;
+    $('pairMsg').textContent = '';
+  }
+
   async function loadDecks() {
     $('refresh').disabled = true;
     message('<span class="spin"></span>读取 Mac 稿库…');
     try {
       var r = await fetch('/api/decks', { cache: 'no-store' });
-      if (r.status === 401 || r.status === 403) throw new Error('平板令牌已失效，请回 Mac 重新打开「平板放映」并扫码。');
       var j = await r.json();
+      if (r.status === 401 || (r.status === 403 && j && j.error === 'tablet')) {
+        message('');
+        showPair(r.status === 403 ? '当前连接不是平板设备，请重新配对。' : '');
+        return;
+      }
       if (!r.ok) throw new Error(j && j.error ? j.error : ('HTTP ' + r.status));
+      hidePair();
       decks = Array.isArray(j.decks) ? j.decks : [];
       current = j.current || '';
       var keep = selected && decks.find(function (d) { return samePath(d.id, selected.id); });
@@ -292,6 +339,12 @@
         body: JSON.stringify({ id: selected.id })
       });
       var j = await r.json().catch(function () { return {}; });
+      if (r.status === 401) {
+        busy = false;
+        startEl.textContent = '开始放映';
+        showPair('配对已失效，请重新输入电脑上的配对码。');
+        return;
+      }
       if (!r.ok || (j && j.error)) throw new Error((j && j.error) || ('HTTP ' + r.status));
       var useDual = !!(display.external && dualWanted);
       message(useDual ? '<span class="spin"></span>启动双屏：平板演讲者 / 外接屏访客…' : '<span class="spin"></span>启动单屏访客全屏…');
@@ -339,6 +392,43 @@
   };
   $('refresh').onclick = loadDecks;
   $('start').onclick = start;
+  $('pairForm').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var code = $('pairCode').value.trim();
+    var btn = $('pairSubmit');
+    if (!/^\d{6}$/.test(code)) {
+      $('pairMsg').className = 'pair-msg';
+      $('pairMsg').textContent = '请输入 6 位数字配对码。';
+      return;
+    }
+    btn.disabled = true;
+    $('pairMsg').className = 'pair-msg ok';
+    $('pairMsg').textContent = '正在配对…';
+    try {
+      var r = await fetch('/api/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code, role: 'tablet' })
+      });
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok) {
+        $('pairMsg').className = 'pair-msg';
+        $('pairMsg').textContent = r.status === 429
+          ? '输错太多次，请 1 分钟后再试。'
+          : '配对码不对，请看一下 Mac 上「设备连接」里的 6 位数字。';
+        return;
+      }
+      $('pairCode').value = '';
+      $('pairMsg').className = 'pair-msg ok';
+      $('pairMsg').textContent = '配对成功，正在读取稿库…';
+      location.replace('/pad.html');
+    } catch (err) {
+      $('pairMsg').className = 'pair-msg';
+      $('pairMsg').textContent = String(err && err.message ? err.message : err);
+    } finally {
+      btn.disabled = false;
+    }
+  });
   searchEl.oninput = function () {
     var rows = visibleDecks();
     if (selected && !rows.some(function (d) { return samePath(d.id, selected.id); })) {
@@ -360,14 +450,34 @@
     else if (e.key === '/') { searchEl.focus(); e.preventDefault(); }
   }, true);
 
+  async function loadMe() {
+    try {
+      var r = await fetch('/api/me', { cache: 'no-store' });
+      var j = await r.json().catch(function () { return {}; });
+      if (j && j.name) {
+        computerName = j.name;
+        $('host').textContent = j.name + (j.host ? ' · ' + j.host : '');
+        $('pairName').textContent = j.name;
+      }
+      $('auth').innerHTML = j && j.ok
+        ? '<i class="dot ok"></i>已连接 Mac · ' + escapeHtml(j.role === 'tablet' ? '已配对' : j.role)
+        : '<i class="dot err"></i>尚未配对';
+      return !!(j && j.ok);
+    } catch (e) {
+      $('auth').innerHTML = '<i class="dot err"></i>连接不上 Mac';
+      return false;
+    }
+  }
+
   readDisplay();
-  fetch('/api/me', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
-    $('auth').innerHTML = j && j.ok
-      ? '<i class="dot ok"></i>已连接 Mac · ' + escapeHtml(j.role === 'tablet' ? '平板令牌有效' : j.role)
-      : '<i class="dot err"></i>连接校验失败';
-  }).catch(function () {
-    $('auth').innerHTML = '<i class="dot err"></i>连接不上 Mac';
-  });
+  fetch('/api/hello', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+    if (j && j.name) {
+      computerName = j.name;
+      $('host').textContent = j.name + (j.host ? ' · ' + j.host : '');
+      $('pairName').textContent = j.name;
+    }
+  }).catch(function () {});
+  loadMe();
   $('host').textContent = location.host || 'Mac 局域网服务';
   loadDecks();
 })();

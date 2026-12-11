@@ -28,7 +28,7 @@ android {
         debug {
             if (project.hasProperty('remoteSmoke')) {
                 applicationIdSuffix ".smoke"
-                manifestPlaceholders.deckStageLabel = "DeckStage 遥控 · 测试"
+                manifestPlaceholders.deckStageLabel = "DeckStage 演示 · 测试"
             }
         }
         release {

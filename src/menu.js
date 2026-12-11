@@ -29,7 +29,7 @@ function buildMenu({ presentation, hotReload, actions }) {
     },
     { label: '导出 PPTX…', enabled: live, click: () => presentation.exportPptx() },
     { type: 'separator' },
-    { label: '手机遥控…', accelerator: 'CmdOrCtrl+K', click: actions.showRemote }
+    { label: '设备连接…', accelerator: 'CmdOrCtrl+K', click: actions.showRemote }
   ];
 
   const template = [

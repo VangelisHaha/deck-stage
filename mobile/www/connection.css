@@ -1,8 +1,31 @@
 /* 连接页只补布局，颜色、字体、按钮来自遥控页公共样式。 */
 .connection { max-width: 480px; margin: 0 auto; }
-.scan { width: 100%; height: 88px; margin-top: 32px; font-size: 28px; }
+.saved-computers { margin-top: 30px; }
+.saved-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.computer-list { margin-top: 10px; display: flex; flex-direction: column; }
+.computer { display: flex; align-items: stretch; border-bottom: 1px solid var(--rule); }
+.computer-open { flex: 1; min-width: 0; padding: 14px 8px 14px 0; border: 0; background: transparent; color: var(--paper); text-align: left; }
+.computer-open:active { background: rgba(255,255,255,.04); }
+.computer-title { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.computer-title b { font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computer-ip { margin-top: 5px; font: 11px var(--mono); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.computer-state { margin-top: 5px; font-size: 12px; color: var(--dim); }
+.computer-state.online { color: #9ed5a9; }
+.computer-state.pending { color: #e2b65c; }
+.computer-state.offline { color: #c9857b; }
+.status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--dim); }
+.status-dot.online { background: #79c98b; box-shadow: 0 0 0 3px rgba(121,201,139,.13); }
+.status-dot.pending { background: #e2b65c; }
+.status-dot.offline { background: #f07a6a; }
+.computer-remove { width: 42px; border: 0; background: transparent; color: var(--dim); font-size: 22px; flex-shrink: 0; }
+.computer-remove:active { color: var(--signal); }
+.saved-empty { margin-top: 10px; padding: 18px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); color: var(--dim); font-size: 13px; line-height: 1.65; }
+.scan { width: 100%; height: 76px; margin-top: 26px; font-size: 24px; }
 .scan-hint { font-size: 12px; }
-.divider { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--rule); }
+.divider { margin-top: 30px; padding-top: 20px; border-top: 1px solid var(--rule); }
+.manual { margin-top: 0; }
+.manual summary { list-style: none; cursor: pointer; }
+.manual summary::-webkit-details-marker { display: none; }
 #connectForm { margin-top: 18px; display: flex; flex-direction: column; }
 #address { margin: 10px 0 18px; padding: 14px 0; width: 100%; border: 0; border-bottom: 2px solid var(--paper); background: transparent; color: var(--paper); font-family: var(--mono); font-size: 16px; outline: 0; -webkit-user-select: text; user-select: text; }
 #address:focus { border-bottom-color: var(--signal); }

@@ -1,16 +1,18 @@
 'use strict';
 // 手机遥控与访客同屏服务：绑 0.0.0.0，局域网内的手机/电脑浏览器扫码即可遥控或同步看大屏。
 //   GET  /              遥控页（?t=令牌 免输配对码；?v=访客令牌 进入访客大屏）
+//   GET  /api/hello     局域网探测：电脑名、地址、版本
 //   POST /api/pair      提交 6 位配对码，换设备 cookie
 //   GET  /api/events    SSE，推送放映状态与实时画面同步事件（光标、划线、灯箱、data-sync）
 //   POST /api/cmd       next / prev / goto / black（仅遥控端可用）
 //   POST /api/pad       next / prev / goto（仅平板放映端可用）
 //   GET  /deck/*        当前放映稿子的只读舞台资源（已鉴权设备可用；访客端自动屏蔽 notes.js 台词）
 //   GET  /_deckstage/*  放映内核资源
-// 安全：默认关闭；每次开启生成新令牌和配对码；每台设备独立 cookie，可单独断开；配对码按 IP 限速。
+// 安全：可由总开关关闭；每次启动生成新令牌和配对码；已配对设备持久保留，可单独断开；配对码按 IP 限速。
 const http = require('http');
 const path = require('path');
 const crypto = require('crypto');
+const os = require('os');
 const QRCode = require('qrcode');
 const { makeHandler, serveFile, send } = require('./server');
 const { kernelFile } = require('./kernel');
@@ -27,6 +29,9 @@ const PREFERRED_PORT = 18899;
 const COOKIE = 'ds_dev';
 const MAX_FAILS = 5;
 const LOCK_MS = 60 * 1000;
+const DEVICE_COOKIE_AGE = 10 * 365 * 24 * 60 * 60;
+const VISITOR_COOKIE_AGE = 24 * 60 * 60;
+const HEARTBEAT_MS = 2 * 60 * 1000;
 
 const rand = (n) => crypto.randomBytes(n).toString('base64url');
 const code6 = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
@@ -61,13 +66,17 @@ function stripNotesForVisitor(state) {
 }
 
 class RemoteServer {
-  constructor({ onCommand, onInteraction, onChange, getDeckRoot, onDecks, onSelectDeck }) {
+  constructor({ onCommand, onInteraction, onChange, getDeckRoot, onDecks, onSelectDeck, loadDevices, saveDevices, name, version }) {
     this.onCommand = onCommand;
     this.onInteraction = onInteraction || (() => ({ ok: false, error: '互动暂不可用' }));
     this.onChange = onChange;
     this.getDeckRoot = getDeckRoot || (() => null);
     this.onDecks = onDecks || (() => ({ decks: [], current: null }));
     this.onSelectDeck = onSelectDeck || (() => ({ error: '当前没有平板共享' }));
+    this.loadSavedDevices = loadDevices || (() => ({}));
+    this.saveDevices = saveDevices || null;
+    this.name = String(name || os.hostname() || 'DeckStage Mac').replace(/\.local$/i, '');
+    this.version = String(version || '');
     this.srv = null;
     this.port = 0;
     this.token = '';
@@ -88,6 +97,7 @@ class RemoteServer {
 
   start() {
     if (this.srv) return Promise.resolve();
+    this.restoreDevices();
     this.renew();
     return new Promise((resolve, reject) => {
       const srv = http.createServer((req, res) => this.handle(req, res));
@@ -126,12 +136,12 @@ class RemoteServer {
 
   async stop() {
     if (!this.srv) return;
+    this.lastState = null;
     clearInterval(this.keepAlive);
     for (const c of this.conns) c.res.end();
     this.conns.clear();
     for (const up of this.upgrades) up.destroy();
     this.upgrades.clear();
-    this.devices.clear();
     const srv = this.srv;
     this.srv = null;
     srv.closeAllConnections();
@@ -152,13 +162,50 @@ class RemoteServer {
     for (const c of this.conns) c.res.end();
     this.conns.clear();
     this.devices.clear();
+    this.persistDevices();
     this.onChange();
   }
 
   kick(sid) {
     this.devices.delete(sid);
     for (const c of [...this.conns]) if (c.sid === sid) { c.res.end(); this.conns.delete(c); }
+    this.persistDevices();
     this.onChange();
+  }
+
+  restoreDevices() {
+    let saved;
+    try { saved = this.loadSavedDevices(); } catch (e) { saved = null; }
+    this.devices.clear();
+    if (!saved || typeof saved !== 'object') return;
+    for (const [sid, value] of Object.entries(saved)) {
+      if (!sid || !value || typeof value !== 'object') continue;
+      const role = value.role === 'tablet' ? 'tablet' : value.role === 'remote' ? 'remote' : null;
+      if (!role) continue;
+      this.devices.set(sid, {
+        ua: String(value.ua || ''),
+        ip: String(value.ip || ''),
+        at: Number(value.at) || Date.now(),
+        lastSeen: 0,
+        role
+      });
+    }
+  }
+
+  persistDevices() {
+    if (!this.saveDevices) return;
+    const saved = {};
+    for (const [sid, device] of this.devices) {
+      if (!device || (device.role !== 'tablet' && device.role !== 'remote')) continue;
+      saved[sid] = {
+        ua: device.ua || '',
+        ip: device.ip || '',
+        at: device.at || Date.now(),
+        lastSeen: device.lastSeen || 0,
+        role: device.role
+      };
+    }
+    try { this.saveDevices(saved); } catch (e) { /* 配置写失败不影响本次连接 */ }
   }
 
   setHost(host) {
@@ -190,6 +237,8 @@ class RemoteServer {
     const online = new Set([...this.conns].map((c) => c.sid));
     return {
       enabled: true,
+      name: this.name,
+      version: this.version,
       host,
       hosts,
       base,
@@ -200,18 +249,30 @@ class RemoteServer {
       visitorUrl: visitorLink,
       tabletQr: 'data:image/svg+xml;utf8,' + encodeURIComponent(tabletSvg),
       tabletUrl: tabletLink,
-      devices: [...this.devices].map(([id, d]) => ({ id, label: uaLabel(d.ua), ip: d.ip, role: d.role || 'remote', online: online.has(id) }))
+      devices: [...this.devices].map(([id, d]) => ({
+        id,
+        label: uaLabel(d.ua),
+        ip: d.ip,
+        role: d.role || 'remote',
+        online: online.has(id) || Date.now() - Number(d.lastSeen || 0) < HEARTBEAT_MS,
+        at: d.at || 0,
+        lastSeen: d.lastSeen || 0
+      }))
     };
   }
 
   // 给列表用的轻量摘要，不含二维码
   summary() {
-    const online = new Set([...this.conns].map((c) => c.sid));
-    const devices = [...this.devices].map(([id, d]) => ({ id, role: d.role || 'remote', online: online.has(id) }));
+    const live = new Set([...this.conns].map((c) => c.sid));
+    const devices = [...this.devices].map(([id, d]) => ({
+      id,
+      role: d.role || 'remote',
+      online: live.has(id) || Date.now() - Number(d.lastSeen || 0) < HEARTBEAT_MS
+    }));
     return {
       enabled: this.enabled,
       devices: this.devices.size,
-      online: online.size,
+      online: devices.filter((d) => d.online).length,
       visitors: devices.filter((d) => d.role === 'visitor' && d.online).length,
       tablets: devices.filter((d) => d.role === 'tablet' && d.online).length,
       remotes: devices.filter((d) => d.role === 'remote' && d.online).length
@@ -280,9 +341,19 @@ class RemoteServer {
 
   newDevice(req, role = 'remote') {
     const sid = rand(12);
-    this.devices.set(sid, { ua: req.headers['user-agent'] || '', ip: (req.socket.remoteAddress || '').replace('::ffff:', ''), at: Date.now(), role });
+    const now = Date.now();
+    const cleanRole = role === 'tablet' ? 'tablet' : role === 'visitor' ? 'visitor' : 'remote';
+    this.devices.set(sid, {
+      ua: req.headers['user-agent'] || '',
+      ip: (req.socket.remoteAddress || '').replace('::ffff:', ''),
+      at: now,
+      lastSeen: now,
+      role: cleanRole
+    });
+    this.persistDevices();
     this.onChange();
-    return `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`;
+    const age = cleanRole === 'visitor' ? VISITOR_COOKIE_AGE : DEVICE_COOKIE_AGE;
+    return `${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}`;
   }
 
   async handle(req, res) {
@@ -323,9 +394,31 @@ class RemoteServer {
       const svg = await QRCode.toString(`${base}/?v=${this.visitorToken}`, { type: 'svg', margin: 1, color: { dark: '#121212', light: '#FAF8F3' } });
       return json(res, 200, { qr: 'data:image/svg+xml;utf8,' + encodeURIComponent(svg), url: `${base}/?v=${this.visitorToken}` });
     }
+    if (req.method === 'GET' && p === '/api/hello') {
+      const { host, base } = this.resolveNetwork();
+      return json(res, 200, {
+        ok: true,
+        name: this.name,
+        host,
+        base,
+        port: this.port,
+        version: this.version
+      }, { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' });
+    }
     if (req.method === 'GET' && p === '/api/me') {
       const sid = this.sidOf(req);
-      return sid ? json(res, 200, { ok: true, role: this.roleOf(sid) }) : json(res, 401, { error: 'auth' });
+      if (!sid) return json(res, 401, { error: 'auth' });
+      const device = this.devices.get(sid);
+      if (device) device.lastSeen = Date.now();
+      const { host, base } = this.resolveNetwork();
+      return json(res, 200, {
+        ok: true,
+        role: this.roleOf(sid),
+        name: this.name,
+        host,
+        base,
+        version: this.version
+      });
     }
 
     if (req.method === 'POST' && p === '/api/pair') {
@@ -340,11 +433,14 @@ class RemoteServer {
         return json(res, 403, { error: 'code' });
       }
       this.fails.delete(ip);
-      return json(res, 200, { ok: true }, { 'Set-Cookie': this.newDevice(req) });
+      const role = body && body.role === 'tablet' ? 'tablet' : 'remote';
+      return json(res, 200, { ok: true, role }, { 'Set-Cookie': this.newDevice(req, role) });
     }
 
     const sid = this.sidOf(req);
     if (!sid) return json(res, 401, { error: 'auth' });
+    const device = this.devices.get(sid);
+    if (device) device.lastSeen = Date.now();
 
     if (req.method === 'GET' && p === '/api/decks') {
       if (this.roleOf(sid) !== 'tablet') return json(res, 403, { error: 'tablet' });

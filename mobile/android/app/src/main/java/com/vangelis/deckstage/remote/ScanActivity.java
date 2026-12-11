@@ -15,7 +15,7 @@ public class ScanActivity extends CaptureActivity {
         layout.setBackgroundColor(RemoteTheme.color(this, R.color.deckstage_ink));
         layout.addView(RemoteTheme.backButton(this, "← 返回连接页", () -> finish()));
         layout.addView(RemoteTheme.text(this, "扫码连接", 32, R.color.deckstage_paper, true));
-        layout.addView(RemoteTheme.text(this, "扫描电脑「手机遥控」面板的二维码", 14, R.color.deckstage_dim, false));
+        layout.addView(RemoteTheme.text(this, "扫描电脑「设备连接」面板的二维码", 14, R.color.deckstage_dim, false));
         DecoratedBarcodeView scanner = new DecoratedBarcodeView(this);
         scanner.setStatusText("将二维码放入框内，识别后自动连接");
         TextView status = scanner.findViewById(com.google.zxing.client.android.R.id.zxing_status_view);
