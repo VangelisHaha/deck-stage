@@ -32,9 +32,14 @@ android {
             }
         }
         release {
+            debuggable false
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+    lint {
+        checkReleaseBuilds false
     }
 }
 

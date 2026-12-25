@@ -235,9 +235,9 @@ npm ci
 npm run sync -- android
 cd android
 source ../scripts/android-env.sh
-./gradlew assembleDebug
+./gradlew :app:assembleRelease
 cd ../..
-python3 mobile/scripts/check-apk.py mobile/android/app/build/outputs/apk/debug/app-debug.apk
+python3 mobile/scripts/check-apk.py mobile/android/app/build/outputs/apk/release/app-release.apk
 ```
 
 本机 Debug 签名可能与 GitHub 构建签名不同，无法覆盖时用 `./gradlew assembleDebug -PremoteSmoke` 构建独立测试包（名称「DeckStage 遥控 · 测试」、包名后缀 `.smoke`），保留已安装正式包的数据。连接页复用 `src/remote/remote.css`，原生控件的颜色也从这份样式生成；`npm run sync -- android` 会统一同步。GitHub 发布流程会检查 APK 内的连接页、扫码和原生遥控实现，拒绝占位页。

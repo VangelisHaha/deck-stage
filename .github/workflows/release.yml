@@ -129,14 +129,14 @@ jobs:
       - name: 安装并同步 Capacitor
         working-directory: mobile
         run: npm ci && npm run sync -- android
-      - name: 构建可安装 APK（Debug 签名）
+      - name: 构建正式 Release APK（Debug 同签名）
         working-directory: mobile/android
-        run: ./gradlew assembleDebug
+        run: ./gradlew :app:assembleRelease
       - name: 构建独立远程验证包
         working-directory: mobile/android
         run: |
           mkdir -p ../../dist
-          cp app/build/outputs/apk/debug/app-debug.apk "../../dist/DeckStage-${RELEASE_TAG#v}-android.apk"
+          cp app/build/outputs/apk/release/app-release.apk "../../dist/DeckStage-${RELEASE_TAG#v}-android.apk"
           ./gradlew assembleDebug -PremoteSmoke
           cp app/build/outputs/apk/debug/app-debug.apk "../../dist/DeckStage-${RELEASE_TAG#v}-android-smoke.apk"
       - name: 收集并校验 APK
