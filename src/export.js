@@ -57,10 +57,16 @@ async function exportZip(root, dest) {
   const zip = new AdmZip();
   const base = deckLabel(root);
   zip.addLocalFolder(root, base, (name) => !name.split(/[\\/]/).some((part) => SKIP_NAMES.has(part)));
-  // 浏览器版：片段展开、内核改成相对路径，内核拷进 _deckstage/（导出 PPTX 的库用不到，不带）
+  // 浏览器版：片段展开、内核改成相对路径，内核拷进 _deckstage/（含 3D 区块时一并带上离线 3D 引擎）
   const page = readPage(path.join(root, 'index.html'), root).split(KERNEL_PREFIX).join('_deckstage/');
   zip.addFile(`${base}/${STANDALONE}`, Buffer.from(page, 'utf8'));
   for (const f of ['deck.css', 'deck.js']) zip.addLocalFile(path.join(KERNEL_DIR, f), `${base}/_deckstage`);
+  if (/(?:deck-3d\.js|data-3d\b|data-scene\b)/.test(page)) {
+    const d3 = path.join(KERNEL_DIR, 'deck-3d.js');
+    const three = path.join(KERNEL_DIR, 'lib', 'three.min.js');
+    if (fs.existsSync(d3)) zip.addLocalFile(d3, `${base}/_deckstage`);
+    if (fs.existsSync(three)) zip.addLocalFile(three, `${base}/_deckstage/lib`);
+  }
   zip.addFile(`${base}/打开方式.txt`, Buffer.from(STANDALONE_README, 'utf8'));
   await zip.writeZipPromise(dest);
 }

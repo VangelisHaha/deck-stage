@@ -212,8 +212,9 @@ document.addEventListener('click', function(e){
   if(PV || VISITOR) return;              /* 演讲者视图靠按钮和键盘；访客大屏跟随演讲者 */
   if(window.__lbOpen) return;            /* 灯箱开着不翻页 */
   if(e.target.closest('#dots') || e.target.closest('#lb')) return;
-  /* 点图是放大，不是翻页 */
+  /* 点图或交互控件不误翻页 */
   if(e.target.closest('.imgslot.has') || e.target.closest('[data-avatar] img')) return;
+  if(e.target.closest('.deck-3d, [data-3d], [data-scene], [data-sync], button, input, select, textarea, a, label')) return;
   if(e.clientX < window.innerWidth*0.22) go(cur-1);
   else if(e.clientX > window.innerWidth*0.78) go(cur+1);
 });
@@ -405,6 +406,14 @@ window.__assetsReady = (function(){
       slot.innerHTML = '';
       slot.appendChild(img);
       slot.classList.add('has');
+    }).then(function(ok){
+      if(!ok && !slot.querySelector('.imgslot-meta')){
+        var label = slot.dataset.alt || slot.dataset.src || '待补充图像素材';
+        slot.innerHTML = '<div class="imgslot-ph"><span class="imgslot-badge">ASSET SLOT</span><b>'
+          + label.replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</b><small>'
+          + (slot.dataset.src || '').replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</small></div>';
+      }
+      return ok;
     }));
   });
   document.querySelectorAll('[data-avatar]').forEach(function(ph){
@@ -415,6 +424,20 @@ window.__assetsReady = (function(){
       ph.style.borderStyle = 'solid';
     }));
   });
+  /* 稿子含有声明式 3D 教材区块时，自动按需装载同目录 deck-3d.js 并等待首帧就绪 */
+  if(document.querySelector('[data-3d], [data-scene]')){
+    jobs.push(new Promise(function(done){
+      if(window.Deck3D && window.Deck3D.ready){ window.Deck3D.ready.then(done, function(){ done(false); }); return; }
+      var sc = document.createElement('script');
+      sc.src = BASE + 'deck-3d.js';
+      sc.onload = function(){
+        if(window.Deck3D && window.Deck3D.ready) window.Deck3D.ready.then(done, function(){ done(false); });
+        else done(true);
+      };
+      sc.onerror = function(){ done(false); };
+      document.head.appendChild(sc);
+    }));
+  }
   return Promise.all(jobs);
 })();
 
@@ -705,7 +728,13 @@ new MutationObserver(function(){
       for(var i=0; i<slides.length; i++){
         window.__toast('正在导出 ' + (i+1) + ' / ' + slides.length + ' …', 0);
         go(i, true);
-        /* 等两帧 + 一点余量，确保布局与 SVG 图表都已绘制 */
+        if(window.Deck3D){
+          slides[i].querySelectorAll('.deck-3d').forEach(function(d){
+            var inst = window.Deck3D.getInstance(d);
+            if(inst && inst.renderStatic) inst.renderStatic();
+          });
+        }
+        /* 等两帧 + 一点余量，确保布局、3D 画布与 SVG 图表都已绘制 */
         await new Promise(function(r){
           requestAnimationFrame(function(){ requestAnimationFrame(function(){ setTimeout(r, 90); }); });
         });

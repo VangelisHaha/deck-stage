@@ -7,7 +7,7 @@ const { app } = require('electron');
 const store = require('./store');
 const { samePath } = require('./paths');
 
-const DEMO_VERSION = 2; // 示例稿内容有改动时加一（2：改用 App 内置内核，稿子里不再带 deck.js / deck.css）
+const DEMO_VERSION = 3; // 示例稿内容有改动时加一（3：升级工作室视觉与内置 3D 交互教材演示）
 const ROOT_NAME = 'DeckStage 示例';
 const DECK_NAME = '欢迎使用 DeckStage';
 

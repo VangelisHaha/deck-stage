@@ -7,73 +7,59 @@
 <link rel="stylesheet" href="/_deckstage/deck.css">
 
 <style>
-/* 这份稿子的风格：覆盖内核的变量换肤，排版和组件全部自己写 */
-
 :root{
-  /* --- 换肤：改这几个就够 --- */
-  --bg0:#101014;
-
-  --ink:#FFFFFF;
-  --ink2:#E8E8EE;
-  --ink3:#AAAAB8;
-  --ink4:#77778A;
-  --ink5:#4C4C5C;
-
-  --line:rgba(170,170,184,.16);
-  --line2:rgba(170,170,184,.30);
-
-  --accent:#5B8CFF;
-  --accent2:#FFC94D;
-  --accent3:#3FD9A8;
-  --accent-dim:rgba(91,140,255,.14);
-  --accent2-dim:rgba(255,201,77,.13);
-  --accent3-dim:rgba(63,217,168,.13);
+  --bg0:#0D0F14;
+  --ink:#F8FAFC; --ink2:#E2E8F0; --ink3:#94A3B8; --ink4:#64748B; --ink5:#475569;
+  --line:rgba(148,163,184,.13); --line2:rgba(148,163,184,.25);
+  --accent:#5B8CFF; --accent2:#FF6B4A; --accent3:#3FD9A8;
+  --accent-dim:rgba(91,140,255,.14); --accent2-dim:rgba(255,107,74,.14); --accent3-dim:rgba(63,217,168,.13);
 }
 
-/* --- 背景：随便画，#bg 撑满整张画布 --- */
-#bg{background:linear-gradient(165deg,#16161C 0%,#101014 55%,#1A1A22 100%);}
+#bg{
+  background:
+    radial-gradient(ellipse 880px 520px at 82% 10%, rgba(91,140,255,.14), transparent 62%),
+    radial-gradient(ellipse 720px 480px at 14% 90%, rgba(63,217,168,.09), transparent 62%),
+    linear-gradient(165deg, #11141D 0%, #0B0D12 60%, #10131B 100%);
+}
 
-/* --- 排版：下面全是示例，按稿子需要重写 --- */
 .kicker{display:inline-flex;align-items:center;gap:9px;
-  font-size:12.5px;font-weight:700;letter-spacing:.20em;text-transform:uppercase;
+  font:600 11.5px/1 var(--mono);letter-spacing:.18em;text-transform:uppercase;
   color:var(--accent);margin-bottom:14px;}
-.kicker::before{content:"";width:22px;height:2px;border-radius:2px;
+.kicker::before{content:"";width:20px;height:2px;border-radius:2px;
   background:linear-gradient(90deg,var(--accent),transparent);}
-.kicker .ch{color:var(--ink4);letter-spacing:.08em;font-weight:600;text-transform:none;}
+.kicker .ch{color:var(--ink4);letter-spacing:.06em;font-family:var(--font);font-weight:500;text-transform:none;}
 
-h2.t{font-size:47px;line-height:1.14;font-weight:800;color:var(--ink);margin-bottom:16px;}
+h2.t{font-size:46px;line-height:1.14;font-weight:750;letter-spacing:-.025em;color:var(--ink);margin-bottom:16px;}
 h2.t em{font-style:normal;color:var(--accent2);}
 
-.sub{font-size:17.5px;line-height:1.62;color:var(--ink3);max-width:1180px;margin-bottom:26px;}
-.sub b{color:var(--ink);font-weight:700;}
+.sub{font-size:18px;line-height:1.64;color:var(--ink3);max-width:1160px;margin-bottom:26px;}
+.sub b{color:var(--ink);font-weight:650;}
 
-.grid{display:grid;gap:18px;}
+.grid{display:grid;gap:20px;}
 .g2{grid-template-columns:repeat(2,1fr);}
 .g3{grid-template-columns:repeat(3,1fr);}
-.g4{grid-template-columns:repeat(4,1fr);}
 
-.card{border-radius:18px;padding:34px 32px;border:1px solid var(--line);
-  background:rgba(255,255,255,.03);}
-.card h4{font-size:26px;font-weight:800;color:var(--ink);margin-bottom:9px;}
-.card p{font-size:18px;line-height:1.7;color:var(--ink3);}
-.card p+p{margin-top:8px;}
+.card{border-radius:18px;padding:32px 30px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.045) 0%,rgba(255,255,255,.018) 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06);}
+.card h4{font-size:24px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin-bottom:10px;}
+.card p{font-size:17px;line-height:1.7;color:var(--ink3);}
+.card code{font-family:var(--mono);font-size:.9em;color:var(--accent3);background:rgba(63,217,168,.1);padding:2px 6px;border-radius:5px;}
 
-.punch{border-radius:16px;padding:20px 26px;border:1px solid var(--line2);
-  background:var(--accent-dim);}
-.punch p{font-size:24px;line-height:1.6;color:var(--ink);font-weight:700;}
+.punch{border-radius:16px;padding:20px 26px;border:1px solid var(--line2);border-left:3px solid var(--accent);
+  background:linear-gradient(90deg,var(--accent-dim),rgba(255,255,255,.02));}
+.punch p{font-size:22px;line-height:1.58;color:var(--ink);font-weight:650;}
 .punch p .hl{color:var(--accent2);}
-.punch small{display:block;margin-top:9px;font-size:17px;font-weight:400;color:var(--ink3);}
+.punch small{display:block;margin-top:7px;font-size:15.5px;font-weight:400;color:var(--ink3);}
 
-/* --- 封面 --- */
-.cover h1{font-size:72px;line-height:1.1;font-weight:800;color:var(--ink);text-align:center;}
-.cover .csub{margin-top:18px;font-size:20px;color:var(--ink3);text-align:center;}
+.cover h1{font-size:84px;line-height:1.06;font-weight:800;letter-spacing:-.035em;color:var(--ink);text-align:center;}
+.cover .csub{margin-top:20px;font-size:22px;color:var(--ink3);text-align:center;}
 
-/* --- 幕间页 --- */
 .act{align-items:center;justify-content:center;}
-.act .anum{font-family:var(--mono);font-size:120px;font-weight:800;color:var(--accent);
-  line-height:1;opacity:.9;}
+.act .anum{font-family:var(--mono);font-size:112px;font-weight:800;color:var(--accent);
+  line-height:1;opacity:.92;letter-spacing:-.04em;}
 .act .atxt{text-align:center;margin-top:18px;}
-.act .atxt h2{font-size:44px;font-weight:800;color:var(--ink);}
+.act .atxt h2{font-size:44px;font-weight:750;letter-spacing:-.02em;color:var(--ink);}
 .act .atxt h2 em{font-style:normal;color:var(--accent2);}
 .act .atxt p{margin-top:14px;font-size:18px;color:var(--ink3);max-width:820px;}
 </style>
@@ -86,7 +72,7 @@ h2.t em{font-style:normal;color:var(--accent2);}
 <section class="slide cover" data-t="封面">
   <div>
     <h1 class="an d1">DeckStage</h1>
-    <p class="csub an d2">让 Agent 写演示稿，让放映像发布会</p>
+    <p class="csub an d2">让 Agent 写演示稿与 3D 教材，让放映像发布会</p>
   </div>
 </section>
 
@@ -106,7 +92,7 @@ h2.t em{font-style:normal;color:var(--accent2);}
     <div class="grid g3">
       <div class="card an d3"><h4>要算坐标</h4><p>每个元素都要指定位置、宽高、字号。改一处间距，下面一片都要重算。</p></div>
       <div class="card an d4"><h4>看不见结果</h4><p>写完要渲染成图片才知道好不好看，来回几轮，每一轮都花 token。</p></div>
-      <div class="card an d5"><h4>动画写不出</h4><p>入场、联动、逐条出现，在 .pptx 里几乎没法用代码声明。</p></div>
+      <div class="card an d5"><h4>动效与 3D 写不出</h4><p>入场联动、实时图表与三维空间交互，在 .pptx 里几乎没法用代码声明。</p></div>
     </div>
     <div class="punch an d6" style="margin-top:22px">
       <p>不是 Agent 不会做，<span class="hl">是格式在拖后腿</span>。</p>
@@ -118,23 +104,23 @@ h2.t em{font-style:normal;color:var(--accent2);}
   <div class="anum an pop d1">02</div>
   <div class="atxt">
     <h2 class="an d2">换成 HTML，<em>就都好说了</em></h2>
-    <p class="an d3">Agent 最熟悉的语言，加一个专门放映的壳。</p>
+    <p class="an d3">Agent 最熟悉的语言，加一个专门放映与渲染 3D 的壳。</p>
   </div>
 </section>
 
 <section class="slide" data-t="HTML 稿的写法">
   <div class="kicker an d1">Approach <span class="ch">· 写法</span></div>
   <h2 class="t an d1">一页就是一个 <em>section</em></h2>
-  <p class="sub an d2">排版交给浏览器，动画就是 CSS，整份稿子是纯文本。</p>
+  <p class="sub an d2">排版交给浏览器，动画与 3D 交给内核，整份稿子是纯文本。</p>
   <div class="body vc">
-    <div class="grid g3" data-seq="300 450">
+    <div class="grid g3" data-seq="280 420">
       <div class="card q"><h4>不用算坐标</h4><p>flex 和 grid 自动排版，改一句话不会牵动整页。</p></div>
-      <div class="card q"><h4>动画没有上限</h4><p>阶梯入场、缩放、滑入是内置的；CSS、SVG、Canvas 想用什么用什么。</p></div>
+      <div class="card q"><h4>动效与 3D 无上限</h4><p>阶梯入场、SVG、Canvas 以及内置 8 类离线 3D 交互教材场景开箱即用。</p></div>
       <div class="card q"><h4>改动看得清</h4><p>纯文本，<code>git diff</code> 一眼看出改了哪一页。</p></div>
     </div>
     <div class="punch an d6" style="margin-top:22px">
       <p>这一页的每个卡片，<span class="hl">都是依次入场的</span>。
-      <small>翻到别的页再翻回来，动画会重播。</small></p>
+      <small>翻到别的页再翻回来，动画会自动重播。</small></p>
     </div>
   </div>
 </section>
@@ -145,8 +131,8 @@ h2.t em{font-style:normal;color:var(--accent2);}
   <p class="sub an d2">DeckStage 把浏览器放映的麻烦都处理掉了。</p>
   <div class="body vc">
     <div class="grid g3">
-      <div class="card an d3"><h4>双屏</h4><p>观众窗口全屏到外接屏，演讲者窗口留在本机，翻页自动同步。</p></div>
-      <div class="card an d4"><h4>手机遥控</h4><p>手机扫码，翻页、看台词、跳页、黑屏，不用装 App。</p></div>
+      <div class="card an d3"><h4>双屏与三维同步</h4><p>观众窗口全屏到外接屏，演讲者窗口留在本机，翻页与 3D 交互实时同步。</p></div>
+      <div class="card an d4"><h4>手机遥控与同屏</h4><p>讲者扫码看词翻页，听众扫码横屏看大屏并参与互动，不用装 App。</p></div>
       <div class="card an d5"><h4>投屏友好</h4><p>没有地址栏和多余信息，飞书里共享窗口，演讲者窗口不会被看到。</p></div>
     </div>
   </div>

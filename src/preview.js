@@ -11,7 +11,7 @@ const { startServer } = require('./server');
 const { latestMtime } = require('./util');
 
 const THUMB_W = 1280; // 够放大看清；列表里的小图是同一张缩小显示
-const CACHE_V = 'v4'; // 渲染方式改了就加一，旧缓存自然失效
+const CACHE_V = 'v5'; // 渲染方式改了就加一，旧缓存自然失效
 const PAGE_W = 1600;
 const PAGE_H = 900;
 const HIDE_CSS = `
@@ -124,11 +124,21 @@ class Previews {
         title: info.title, slides: info.slides, minutes: info.secs ? Math.round(info.secs / 60) : 0
       }));
       this.onUpdate(dir);
-      await sleep(400); // 图位、字体装载
+      await Promise.race([wc.executeJavaScript('Promise.resolve(window.__assetsReady)').catch(() => {}), sleep(1800)]);
+      await sleep(240); // 图位、字体与 3D 首帧装载
       for (let i = 0; i < info.slides.length; i += 1) {
         const out = path.join(base, `${String(i + 1).padStart(3, '0')}.jpg`);
         if (fs.existsSync(out)) continue;
-        await wc.executeJavaScript(`window.__go(${i}, true)`);
+        await wc.executeJavaScript(`(() => {
+          window.__go(${i}, true);
+          if (window.Deck3D) {
+            const sl = document.querySelectorAll('#slides > .slide')[${i}];
+            if (sl) sl.querySelectorAll('.deck-3d').forEach((d) => {
+              const inst = window.Deck3D.getInstance(d);
+              if (inst && inst.renderStatic) inst.renderStatic();
+            });
+          }
+        })()`);
         await sleep(160);
         const img = await wc.capturePage();
         if (img.isEmpty()) continue;

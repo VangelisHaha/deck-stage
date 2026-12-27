@@ -1,6 +1,6 @@
 # 内核契约
 
-放映内核随 DeckStage 分发，由它的内置服务挂在 `/_deckstage/` 下：`deck.css`（框架样式 + 动效样式）、`deck.js`（放映、演讲者视图、素材装载、灯箱、动效引擎、导出）。稿子里没有内核文件，**修内核是改 DeckStage，不是改稿子**。
+放映内核随 DeckStage 分发，由它的内置服务挂在 `/_deckstage/` 下：`deck.css`（框架样式 + 动效样式）、`deck.js`（放映、演讲者视图、素材装载、灯箱、动效引擎、导出）、`deck-3d.js`（离线 3D 交互教材与空间可视化引擎，检测到页面含 `[data-3d]` 时由 `deck.js` 自动按需加载，也可手动 `<script src="/_deckstage/deck-3d.js"></script>` 引入以注册自定义 3D 模型）。稿子里没有内核文件，**修内核是改 DeckStage，不是改稿子**。
 
 ## 稿子的固定结构
 

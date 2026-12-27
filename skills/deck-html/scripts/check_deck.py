@@ -22,16 +22,20 @@ deck-html 稿子体检（单文件稿、拆分稿都用它）。
   E6  动画延迟类不越界       .dN 的 N 不能超过内核定义的上限（16，稿子自己补定义的也算）
   E7  台阶条 map 指向存在    rail.map 的 key 必须是某页的 data-t
   E8  include 片段存在       <!-- @include --> 指向的文件要在稿子目录里
+  E9  3D 参数 JSON 合法      data-params 属性必须是合法 JSON 对象
   W1  素材文件缺失           data-src / data-avatar 指向的文件不在（占位是合法状态）
   W2  写死的 <img src>       幻灯里应走 data-src 机制，否则图没就位会留空洞
   W3  幻灯里有 id=           演讲者视图的上下页预览会剥掉 id，依赖 id 的效果在预览里会失效
   W4  台词缺 sec             演讲者视图算不出本页进度
   W6  gradientText 登记多余  登记了但 CSS 里找不到对应的 background-clip:text
-  W7  可点击内容没标 data-sync  页内按钮/输入等交互状态不会自动同步到观众屏
+  W7  可点击/3D交互缺同步    页内按钮/输入或可交互 data-3d 区块未标 data-sync，不会同步到观众屏
+  W8  外网脚本引用           引用了 http(s) 外部脚本，离屏预览与断网放映会拦截或失败
 
 最后会打印页数与台词总时长，方便核对时间预算。
 """
 
+import html as html_lib
+import json
 import os
 import re
 import sys
@@ -172,12 +176,13 @@ SYNC_LISTENER = re.compile(r'addEventListener\(\s*[\'"](click|pointerdown|moused
 
 
 def check_sync(slides_html, scripts):
-    """W7：幻灯里有按钮 / 输入而没有 data-sync；或脚本监听了点击，但整份稿子没有 data-sync。"""
+    """W7：幻灯里有按钮 / 输入 / 可交互 3D 区块而没有 data-sync；或脚本监听了点击，但整份稿子没有 data-sync。"""
     has_sync = "data-sync" in slides_html or any("data-sync" in t for t in scripts.values())
     for t, body in slide_sections(slides_html):
-        if SYNC_MARKUP.search(body) and "data-sync" not in body:
-            warn("W7", f"'{t}' 里有按钮 / 输入等可交互内容但没有 data-sync：演讲者窗口里点了，观众屏不会变。"
-                       f"在外层容器加 data-sync（详见 references/deckstage.md）")
+        has_interactive_3d = bool(re.search(r'\bdata-(?:3d|scene)\s*=', body)) and 'data-orbit="false"' not in body
+        if (SYNC_MARKUP.search(body) or has_interactive_3d) and "data-sync" not in body:
+            warn("W7", f"'{t}' 里有按钮 / 输入 / 可交互 3D 区块但没有 data-sync：演讲者窗口里操作时观众屏不会同步。"
+                       f"在外层容器加 data-sync（详见 references/deckstage.md 与 references/3d-textbook.md）")
     if not has_sync:
         hit = [n for n, t in scripts.items() if SYNC_LISTENER.search(t)]
         if hit:
@@ -216,6 +221,8 @@ def main():
     if kernel_at is None:
         err("E2", f'index.html 没引用内核：<script src="{KERNEL_JS}"></script>（放在 notes.js 之后、稿子自己的脚本之前）')
     for p, s in srcs:
+        if re.match(r"^https?:", s, flags=re.I):
+            warn("W8", f"index.html 引用了外网脚本 {s}：稿库离屏缩略图与断网放映会拦截外网请求，3D 请直接用内置 data-3d 或本地脚本")
         if local_ref(s) and not os.path.isfile(os.path.join(root, s)):
             err("E2", f"index.html 引用的脚本 {s} 不存在")
         is_data = s in ("notes.js", "deck.config.js") or s.startswith("notes/")
@@ -297,6 +304,19 @@ def main():
         lvls = [int(v) for v in re.findall(r"""['"][^'"]+['"]\s*:\s*(\d+)""", map_blob)]
         if steps and lvls and max(lvls) > len(steps):
             err("E7", f"rail.map 里出现了第 {max(lvls)} 级，但 rail.steps 只有 {len(steps)} 级")
+
+    # ---- E9 3D data-params JSON 校验
+    for t, body in sections:
+        for m in re.finditer(r"""\bdata-params\s*=\s*(['"])(.*?)\1""", body, flags=re.S):
+            raw_json = html_lib.unescape(m.group(2)).strip()
+            if not raw_json:
+                continue
+            try:
+                parsed = json.loads(raw_json)
+                if not isinstance(parsed, dict):
+                    err("E9", f"'{t}' 里的 data-params 必须是 JSON 对象（{{...}}）")
+            except Exception as ex:
+                err("E9", f"'{t}' 里的 data-params 不是合法 JSON：{ex}")
 
     # ---- W1 素材文件
     for attr in ["data-src", "data-avatar"]:

@@ -1,11 +1,12 @@
 # 第三方库
 
-导出 PPTX 依赖的两个库，随 DeckStage 内核分发，导出时才按需加载，不联网、不装依赖。
+导出 PPTX 与离线 3D 交互教材依赖的运行时库，随 DeckStage 内核分发，用到时才按需加载，不联网、不装依赖。
 
 | 文件 | 库 | 版本 | 许可证 |
 |---|---|---|---|
 | `html2canvas.min.js` | [html2canvas](https://github.com/niklasvh/html2canvas) | 1.4.1 | MIT |
 | `pptxgen.bundle.js` | [PptxGenJS](https://github.com/gitbrent/PptxGenJS) | 3.12.0 | MIT |
+| `three.min.js` | [Three.js](https://github.com/mrdoob/three.js) | 0.160.0 | MIT |
 
 ## 要换版本的话
 

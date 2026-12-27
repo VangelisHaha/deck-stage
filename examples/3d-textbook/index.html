@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>3D 交互教材：空间物理、线性代数与系统拓扑</title>
+<link rel="stylesheet" href="/_deckstage/deck.css">
+<style>
+:root{
+  --bg0:#0C0E14;
+  --ink:#F8FAFC; --ink2:#E2E8F0; --ink3:#94A3B8; --ink4:#64748B; --ink5:#475569;
+  --line:rgba(148,163,184,.14); --line2:rgba(148,163,184,.26);
+  --accent:#4F86FF; --accent2:#FF6438; --accent3:#2DD4BF;
+  --accent-dim:rgba(79,134,255,.14); --accent2-dim:rgba(255,100,56,.14); --accent3-dim:rgba(45,212,191,.13);
+}
+#bg{
+  background:
+    radial-gradient(ellipse 920px 540px at 86% 10%, rgba(79,134,255,.14), transparent 62%),
+    radial-gradient(ellipse 740px 480px at 10% 90%, rgba(45,212,191,.09), transparent 64%),
+    linear-gradient(170deg, #10131C 0%, #0A0C12 100%);
+}
+.kicker{display:inline-flex;align-items:center;gap:9px;font:600 11.5px/1 var(--mono);
+  letter-spacing:.17em;text-transform:uppercase;color:var(--accent);margin-bottom:12px;}
+.kicker::before{content:"";width:18px;height:2px;border-radius:2px;background:linear-gradient(90deg,var(--accent),transparent);}
+.kicker .ch{color:var(--ink4);letter-spacing:.06em;font-family:var(--font);font-weight:500;text-transform:none;}
+h2.t{font-size:42px;line-height:1.15;font-weight:750;letter-spacing:-.025em;color:var(--ink);margin-bottom:14px;}
+h2.t em{font-style:normal;color:var(--accent2);}
+.slide.theme-paper h2.t em{color:var(--accent2);}
+.card{border-radius:15px;padding:18px 20px;border:1px solid var(--line);background:rgba(255,255,255,.035);}
+.slide.theme-paper .card{background:#FFFFFF;border-color:rgba(24,24,27,.10);box-shadow:0 4px 14px rgba(0,0,0,.03);}
+.card h4{font-size:17px;font-weight:700;color:var(--ink);margin-bottom:6px;}
+.card p{font-size:14px;line-height:1.65;color:var(--ink3);}
+.punch{border-radius:13px;padding:15px 20px;border:1px solid var(--line2);border-left:3px solid var(--accent);background:var(--accent-dim);}
+.punch p{font-size:16.5px;line-height:1.55;color:var(--ink);font-weight:650;}
+.punch small{display:block;margin-top:4px;font-size:13px;font-weight:400;color:var(--ink3);}
+
+.cover-wrap{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;}
+.cover-3d{position:absolute;inset:0;opacity:.58;pointer-events:none;}
+.cover-box{position:relative;z-index:2;text-align:center;max-width:1120px;padding:44px 56px;border-radius:28px;
+  background:radial-gradient(ellipse at center,rgba(12,14,20,.82) 0%,rgba(12,14,20,.26) 75%,transparent 100%);}
+.cover-pill{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;
+  border:1px solid rgba(79,134,255,.38);background:rgba(79,134,255,.13);
+  font:600 11.5px/1 var(--mono);letter-spacing:.14em;color:#8EB4FF;margin-bottom:20px;}
+.cover h1{font-size:74px;line-height:1.1;font-weight:800;letter-spacing:-.035em;color:var(--ink);}
+.cover h1 em{font-style:normal;color:var(--accent3);}
+.cover .csub{margin-top:18px;font-size:23px;color:var(--ink2);}
+.cover .cmeta{margin-top:16px;font:14px var(--mono);color:var(--ink4);}
+</style>
+</head>
+<body>
+
+<div id="bg"></div>
+
+<!-- 01 封面 -->
+<section class="slide cover" data-t="封面">
+  <div class="cover-wrap">
+    <div class="cover-3d">
+      <div class="deck-3d borderless" data-3d="morph" data-controls="false" data-orbit="false" data-params='{"shapes":["helix"],"count":3200,"dist":6.5}'></div>
+    </div>
+    <div class="cover-box">
+      <div class="cover-pill an d1">INTERACTIVE 3D TEXTBOOK &amp; SPATIAL COURSEWARE</div>
+      <h1 class="an d1">从平面公式到<em>三维可操控教材</em></h1>
+      <p class="csub an d2">物理力学 · 空间线性代数 · 梯度下降流形 · 分布式立体架构</p>
+      <p class="cmeta an d3">DeckStage 内置离线 3D 引擎样板 · 拖拽模型旋转 · 双屏实时同步</p>
+    </div>
+  </div>
+</section>
+
+<!-- 02 物理力学教材（Atlas Paper 纸感） -->
+<section class="slide theme-paper" data-t="抛体运动与正交分解">
+  <div class="kicker an d1">Chapter 01 · Mechanics <span class="ch">· 运动独立性原理</span></div>
+  <h2 class="t an d1">水平初速度不改变重力场：<em>平抛球与自由落体时刻同高</em></h2>
+  <div class="body">
+    <div class="tb-split an d2" data-sync>
+      <div class="tb-sheet">
+        <p class="tb-lede">将二维曲线运动正交分解到两个独立一维轴：水平阴影等距匀速推进，竖直速度以 <b>−9.8 m/s²</b> 线性递减并在顶点过零。</p>
+        <div class="tb-eq">
+          y(t) = v<sub>y0</sub>t − ½gt²,&nbsp;&nbsp; dy/dt = v<sub>y</sub>(t)
+          <small>上方红线为 y-t 曲线瞬时切线斜率；下方绿区为 v-t 曲线位移积分面积</small>
+        </div>
+        <div class="tb-charts" data-3d-chart="kinematics"></div>
+      </div>
+      <div class="theme-paper" data-3d="kinematics" data-params='{"vy0":8.8,"vx0":5.5,"decompose":true,"progress":0.35}'></div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 线性代数教材（Atlas Paper 纸感） -->
+<section class="slide theme-paper" data-t="向量张成与外积几何">
+  <div class="kicker an d1">Chapter 02 · Linear Algebra <span class="ch">· 空间向量外积</span></div>
+  <h2 class="t an d1">外积 <b><i>u</i></b> × <b><i>v</i></b> 的方向垂直张成平面，<em>模长恰等于平行四边形面积</em></h2>
+  <div class="body">
+    <div class="tb-split an d2" data-sync>
+      <div class="tb-sheet">
+        <p class="tb-lede">行列式与外积不是死记硬背的代数交叉相乘，而是<b>三维空间有向体积与面积的度量</b>。</p>
+        <div class="tb-eq">
+          |<span class="vec">u</span> × <span class="vec">v</span>| = |<span class="vec">u</span>| · |<span class="vec">v</span>| sin θ
+          <small>符合右手定则；当 θ → 0° 或 180° 时线性相关，张成空间降维坍缩</small>
+        </div>
+        <table class="tb-data">
+          <tr><th>夹角状态</th><th>张成面积</th><th>线性相关性</th></tr>
+          <tr><td>θ = 90°（正交基）</td><td><b>达到峰值 |u||v|</b></td><td>强线性无关，条件数最优</td></tr>
+          <tr><td>0° &lt; θ &lt; 90°</td><td>随 sin θ 连续缩放</td><td>斜交基底，仍张成二维平面</td></tr>
+          <tr><td>θ = 0°（共线）</td><td>坍缩为 0</td><td>线性相关，外积法向量消失</td></tr>
+        </table>
+      </div>
+      <div class="theme-paper" data-3d="vectors" data-params='{"angle":68,"elev":24,"showCross":true}'></div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 高等数学与深度学习损失曲面 -->
+<section class="slide" data-t="非凸曲面与梯度下降">
+  <div class="kicker an d1">Chapter 03 · Optimization <span class="ch">· 连续场与负梯度寻优</span></div>
+  <h2 class="t an d1">梯度指向最陡上升方向，<em>沿 −∇L(θ) 迭代滑向全局谷底</em></h2>
+  <div class="body">
+    <div class="tb-split an d2" data-sync>
+      <div class="tb-sheet">
+        <p class="tb-lede">在三维参数空间观察优化器轨迹：拖动底部<b>「迭代步」</b>滑杆可逐步回放参数球越过局部隆起、收敛至全局最优点的全过程。</p>
+        <div class="tb-eq">
+          θ<sub>k+1</sub> = θ<sub>k</sub> − η · ∇L(θ<sub>k</sub>)
+          <small>支持现场一键切换「损失曲面 / 波动干涉场 / 马鞍点流形」三种经典三维曲面</small>
+        </div>
+        <div class="card">
+          <h4>现场教学互动提示</h4>
+          <p>切换到<b>「鞍点流形 z = x² − y²」</b>并旋转视角：沿 x 轴看是极小值，沿 y 轴看却是极大值，一秒讲透高维鞍点为什么会卡住一阶梯度。</p>
+        </div>
+      </div>
+      <div data-3d="surface" data-params='{"fn":"loss","stepK":0.62}'></div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 系统架构爆炸拆解图 -->
+<section class="slide" data-t="立体分层架构爆炸图">
+  <div class="kicker an d1">Chapter 04 · Systems Engineering <span class="ch">· 架构空间拆解</span></div>
+  <h2 class="t an d1">用弹簧阻尼爆炸视图，<em>逐层讲透高并发系统的职责边界</em></h2>
+  <div class="body">
+    <div class="tb-split an d2" data-sync>
+      <div class="tb-sheet">
+        <p class="tb-lede">点击右侧三维层板或底部 <code>L1 ~ L4</code> 按钮，非焦点层自动退为半透明参考态，当前讲解层聚光高亮。</p>
+        <table class="tb-data">
+          <tr><th>架构分层</th><th>核心职责</th><th>容错策略</th></tr>
+          <tr><td><b>L1 边缘接入网关</b></td><td>TLS 卸载、限流鉴权</td><td>多活自动切流</td></tr>
+          <tr><td><b>L2 编排与状态层</b></td><td>分布式事务与幂等路由</td><td>无状态水平扩缩</td></tr>
+          <tr><td><b>L3 实时计算引擎</b></td><td>流批一体与向量检索</td><td>热备降级兜底</td></tr>
+          <tr><td><b>L4 多模持久化底座</b></td><td>账务强一致与冷热分层</td><td>跨可用区共识复制</td></tr>
+        </table>
+      </div>
+      <div data-3d="architecture" data-params='{"explode":1,"kicker":"DISTRIBUTED STACK · 四层爆炸视图","layers":[{"name":"边缘接入网关","sub":"TLS · 鉴权 · 流量整形"},{"name":"业务编排中枢","sub":"幂等状态机 · 异步事件总线"},{"name":"实时推理与检索","sub":"GPU 池化 · 向量索引"},{"name":"多活存储底座","sub":"Raft 共识 · 冷热归档"}]}'></div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 跨区域全球拓扑 -->
+<section class="slide" data-t="多区域节点互联拓扑">
+  <div class="kicker an d1">Chapter 05 · Global Topology <span class="ch">· 跨地域低延迟网络</span></div>
+  <h2 class="t an d1">多中心骨干专线互联，<em>把跨洋同步延迟可视化在球面上</em></h2>
+  <div class="body">
+    <div class="tb-split an d2" data-sync>
+      <div class="tb-sheet">
+        <p class="tb-lede">斐波那契球面点阵配合大圆贝塞尔脉冲飞线，直观呈现核心枢纽与各区域展业节点之间的实时流量走向。</p>
+        <table class="tb-data">
+          <tr><th>骨干路由</th><th>典型 RTT</th><th>承载业务</th></tr>
+          <tr><td><b>香港 ↔ 新加坡</b></td><td>~34 ms</td><td>亚太行情与清结算主通道</td></tr>
+          <tr><td><b>香港 ↔ 吉隆坡</b></td><td>~38 ms</td><td>东南亚区域网关接入</td></tr>
+          <tr><td><b>香港 ↔ 阿拉木图</b></td><td>~82 ms</td><td>中亚展业跨境配置与灾备同步</td></tr>
+        </table>
+        <div class="punch">
+          <p>背面节点标签在旋转越过地平线时会自动隐去，避免视觉重叠。</p>
+        </div>
+      </div>
+      <div data-3d="globe"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 核心生态轨道 + 立体柱图 -->
+<section class="slide" data-t="生态耦合与量化收益">
+  <div class="kicker an d1">Chapter 06 · Ecosystem &amp; Metrics <span class="ch">· 轨道拓扑与立体柱图</span></div>
+  <h2 class="t an d1">单焦点高亮法则：<em>只让支撑结论的那根柱子发光</em></h2>
+  <div class="body">
+    <div class="tb-split an d2" data-sync>
+      <div class="tb-sheet">
+        <p class="tb-lede">内置 <code>bars3d</code> 严格遵循咨询级数据可视化准则：被标记为 <code>highlight: true</code> 的目标方案高亮着色，其余基准项自动退为沉稳中性灰。</p>
+        <div class="card">
+          <h4>交互完形闭环</h4>
+          <p>整份 3D 教材未引用任何外网脚本，断网环境、平板 HDMI 双屏、导出 ZIP 浏览器包与导出 PPTX 全部保持一致表现。</p>
+        </div>
+      </div>
+      <div data-3d="bars3d" data-params='{"unit":" 分","data":[{"label":"纯文字讲义","value":34},{"label":"二维静态图","value":58},{"label":"动画视频","value":71},{"label":"3D 交互教材","value":95,"highlight":true}]}'></div>
+    </div>
+  </div>
+</section>
+
+<!-- 08 结束 -->
+<section class="slide cover" data-t="结束">
+  <div class="cover-wrap">
+    <div class="cover-3d">
+      <div class="deck-3d borderless" data-3d="orbit" data-controls="false" data-orbit="false" data-params='{"center":"DeckStage 3D","items":["物理力学","线性代数","梯度曲面","立体架构","全球拓扑"]}'></div>
+    </div>
+    <div class="cover-box">
+      <div class="cover-pill an d1">BUILD YOUR OWN 3D COURSEWARE</div>
+      <h1 class="an d1">让每一个抽象概念<em>触手可及</em></h1>
+      <p class="csub an d2">使用 deck-html skill · 一句话生成你的专属 3D 交互教材</p>
+      <p class="cmeta an d3">参考文档：skills/deck-html/references/3d-textbook.md</p>
+    </div>
+  </div>
+</section>
+
+<script src="notes.js"></script>
+<script src="/_deckstage/deck.js"></script>
+</body>
+</html>
