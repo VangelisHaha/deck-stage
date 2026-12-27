@@ -12,6 +12,8 @@
   let remoteTimer = 0;
   let playPointer = null;
   let pointerExpanded = false; // 放映前光标列表：默认一行，点「展开全部」看全部
+  let sourceTab = 'local'; // 'local' | 'ssh'
+  let openMenuDir = null;
   let previewOn = true;
   try { previewOn = localStorage.getItem('deckstage.preview') !== 'off'; } catch (e) { /* 没有就默认开 */ }
   const pv = { dir: null, data: null, focus: 0, timer: 0, suspended: false };
@@ -91,20 +93,38 @@
       meta.appendChild(document.createElement('br'));
       meta.appendChild(document.createTextNode(d.mtimeText));
       const busy = state.exporting && state.exporting[d.dir];
-      const acts = el('div', 'acts' + (busy ? ' busy' : ''));
+      const menuOpen = openMenuDir === d.dir;
+      const acts = el('div', 'acts' + (busy ? ' busy' : '') + (menuOpen ? ' menu-open' : ''));
       if (busy) acts.appendChild(el('span', '', busy));
       else {
-        for (const [kind, label] of [['zip', '导出 ZIP'], ['pptx', '导出 PPTX']]) {
-          const b = el('button', 'act', label);
-          b.onclick = (e) => { e.stopPropagation(); window.stage.exportDeck(d.dir, kind); };
-          b.ondblclick = (e) => e.stopPropagation();
-          acts.appendChild(b);
-        }
-        if (d.demo) {
-          const del = el('button', 'act', '删除示例');
-          del.onclick = (e) => { e.stopPropagation(); window.stage.removeDemo(); };
-          del.ondblclick = (e) => e.stopPropagation();
-          acts.appendChild(del);
+        const more = el('button', 'act', '更多 ▾');
+        more.type = 'button';
+        more.onclick = (e) => {
+          e.stopPropagation();
+          openMenuDir = openMenuDir === d.dir ? null : d.dir;
+          renderList();
+        };
+        more.ondblclick = (e) => e.stopPropagation();
+        acts.appendChild(more);
+        if (menuOpen) {
+          const menu = el('div', 'deck-menu');
+          const addItem = (label, fn, cls = '') => {
+            const item = el('button', cls, label);
+            item.type = 'button';
+            item.onclick = (e) => {
+              e.stopPropagation();
+              openMenuDir = null;
+              renderList();
+              fn();
+            };
+            item.ondblclick = (e) => e.stopPropagation();
+            menu.appendChild(item);
+          };
+          addItem('打开所在文件夹', () => window.stage.reveal(d.dir));
+          addItem('导出离线 ZIP…', () => window.stage.exportDeck(d.dir, 'zip'));
+          addItem('导出 PPTX…', () => window.stage.exportDeck(d.dir, 'pptx'));
+          if (d.demo) addItem('移除示例稿', () => window.stage.removeDemo(), 'danger');
+          acts.appendChild(menu);
         }
       }
       meta.appendChild(acts);
@@ -119,7 +139,7 @@
     }
     if (!decks.length) {
       let msg = '没有匹配的稿子。';
-      if (!state.roots.length) msg = '还没有登记稿库目录。点左下角「+ 添加稿库目录」，选择放稿子的文件夹。';
+      if (!state.roots.length) msg = '还没有登记稿库目录。点左上角「＋ 添加」，选择放稿子的文件夹。';
       else if (!state.decks.length) msg = `已登记的目录里还没有稿子。让 Agent 用 deck-html skill 生成一份，默认会放在 ${state.defaultRoot || '默认稿库'}，回到这里会自动出现。`;
       list.appendChild(el('div', 'empty', msg));
     } else {
@@ -140,11 +160,8 @@
       status.appendChild(el('span', 'text', state.plan.text));
     }
     $('play').disabled = !selected;
-    $('shareTablet').disabled = false;
-    $('shareTablet').textContent = state.sharing ? '设备连接 · 放映中' : '设备连接';
     $('openPlaySetup').style.visibility = selected ? 'visible' : 'hidden';
-    $('reveal').style.visibility = selected ? 'visible' : 'hidden';
-    $('installDemo').hidden = !!(state.demo && state.demo.installed);
+    if ($('demoRestoreBox')) $('demoRestoreBox').hidden = !!(state.demo && state.demo.installed);
     syncPreview();
   }
 
@@ -244,8 +261,8 @@
   // ---- 预览浮窗：目录 + 每页缩略图 ----
   function syncPreview() {
     const main = document.querySelector('main');
-    $('togglePreview').textContent = previewOn ? '预览：开' : '预览：关';
     const deck = state && state.decks.find((d) => d.dir === selected);
+    $('togglePreview').hidden = previewOn || !deck;
     const show = previewOn && !!deck && !pv.suspended; // 选光标 / 开始放映的弹窗开着时，先把预览浮窗收起来
     main.classList.toggle('with-preview', show);
     $('preview').hidden = !show;
@@ -349,11 +366,10 @@
   function renderRemoteBtn() {
     const r = state.remote;
     $('openRemote').className = 'remote-btn' + (r.enabled ? ' on' : '');
-    const parts = [];
-    if (r.tablets) parts.push(`平板 ${r.tablets}`);
-    if (r.remotes) parts.push(`遥控 ${r.remotes}`);
-    if (r.visitors) parts.push(`访客 ${r.visitors}`);
-    $('remoteText').textContent = r.enabled ? `设备连接 · 开${parts.length ? ' · ' + parts.join(' / ') : ''}` : '设备连接 · 关';
+    const total = (Number(r.tablets) || 0) + (Number(r.remotes) || 0) + (Number(r.visitors) || 0);
+    if (state.sharing) $('remoteText').textContent = '设备连接 · 平板放映中';
+    else if (r.enabled) $('remoteText').textContent = total ? `设备连接 · ${total} 台在线` : '设备连接 · 已开启';
+    else $('remoteText').textContent = '设备连接';
   }
 
   function renderRemote() {
@@ -453,16 +469,24 @@
     }
   }
 
+  document.addEventListener('click', () => {
+    if (openMenuDir) { openMenuDir = null; renderList(); }
+  });
   $('q').addEventListener('input', (e) => { query = e.target.value; renderList(); renderBar(); });
-  $('addRoot').onclick = () => window.stage.addRoot();
-  $('installDemo').onclick = () => window.stage.installDemo();
+  $('addRoot').onclick = async () => { await window.stage.addRoot(); showAddRemote(false); };
+  $('installDemo').onclick = async () => { await window.stage.installDemo(); showAddRemote(false); };
   $('togglePreview').onclick = () => {
-    previewOn = !previewOn;
-    try { localStorage.setItem('deckstage.preview', previewOn ? 'on' : 'off'); } catch (e) { /* 记不住就算了 */ }
+    previewOn = true;
+    try { localStorage.setItem('deckstage.preview', 'on'); } catch (e) { /* 记不住就算了 */ }
     pv.dir = null;
     syncPreview();
   };
-  $('pvClose').onclick = () => $('togglePreview').click();
+  $('pvClose').onclick = () => {
+    previewOn = false;
+    try { localStorage.setItem('deckstage.preview', 'off'); } catch (e) { /* 记不住就算了 */ }
+    pv.dir = null;
+    syncPreview();
+  };
   document.querySelector('.pv-hero').onclick = () => openZoom();
   document.querySelector('.pv-hero').ondblclick = () => playNow(pv.focus);
   $('zImg').ondblclick = () => playNow(zoom.i);
@@ -506,15 +530,26 @@
       dirBox.appendChild(b);
     }
   }
-  function showAddRemote(on) {
+  function setSourceTab(tab) {
+    sourceTab = tab === 'ssh' ? 'ssh' : 'local';
+    $('srcTabLocal').classList.toggle('on', sourceTab === 'local');
+    $('srcTabSsh').classList.toggle('on', sourceTab === 'ssh');
+    $('srcPaneLocal').hidden = sourceTab !== 'local';
+    $('srcPaneSsh').hidden = sourceTab !== 'ssh';
+    if (sourceTab === 'ssh') {
+      renderConns();
+      $(rf.host).focus();
+    }
+  }
+  function showAddRemote(on, tab = 'local') {
     $('addRemote').hidden = !on;
     if (!on) return;
     $('remoteMsg').textContent = '';
     $('remoteMsg').className = 'form-msg';
     for (const id of Object.values(rf)) $(id).value = '';
     $(rf.pass).placeholder = '留空则用密钥登录';
-    renderConns();
-    $(rf.host).focus();
+    if ($('demoRestoreBox') && state) $('demoRestoreBox').hidden = !!(state.demo && state.demo.installed);
+    setSourceTab(tab);
   }
   async function submitRemote() {
     const msg = $('remoteMsg');
@@ -531,7 +566,9 @@
     if (r.ok) { showAddRemote(false); filter = 'all'; refresh(); }
     else msg.textContent = r.error;
   }
-  $('addRemoteRoot').onclick = () => showAddRemote(true);
+  $('openAddSource').onclick = () => showAddRemote(true, 'local');
+  $('srcTabLocal').onclick = () => setSourceTab('local');
+  $('srcTabSsh').onclick = () => setSourceTab('ssh');
   $('closeAddRemote').onclick = () => showAddRemote(false);
   $('addRemote').addEventListener('click', (e) => { if (e.target === $('addRemote')) showAddRemote(false); });
   $('submitRemote').onclick = submitRemote;
@@ -558,7 +595,7 @@
   $('copyPath').onclick = async (e) => { await window.stage.copy(state.skills.dir); flash(e.target, '已复制'); };
   $('copyPrompt').onclick = async (e) => { await window.stage.copy(state.skills.prompt); flash(e.target, '已复制'); };
   $('play').onclick = () => playNow(0);
-  $('shareTablet').onclick = () => { qrRole = 'tablet'; showRemote(true); };
+  $('status').onclick = () => { if (selected) showPlaySetup(true); };
   $('stopShare').onclick = async () => {
     await window.stage.shareStop();
     await refresh();
@@ -570,7 +607,6 @@
   $('pointerMore').onclick = () => { pointerExpanded = !pointerExpanded; renderPointerSetup(); };
   $('playSetup').addEventListener('click', (e) => { if (e.target === $('playSetup')) showPlaySetup(false); });
   $('confirmPlay').onclick = confirmPlay;
-  $('reveal').onclick = () => { if (selected) window.stage.reveal(selected); };
 
   document.addEventListener('keydown', (e) => {
     if (!$('pvZoom').hidden) {

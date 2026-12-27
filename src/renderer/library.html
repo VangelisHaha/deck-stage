@@ -11,17 +11,16 @@
   <aside id="rail">
     <div class="brand">DeckStage</div>
     <div class="brand-sub">放映台 · v0.1</div>
-    <div class="label">LIBRARY</div>
+    <div class="rail-sec">
+      <span class="label">稿库目录</span>
+      <button id="openAddSource" class="add-pill" type="button" title="添加本地文件夹、远端 SSH 目录或恢复示例稿">＋ 添加</button>
+    </div>
     <nav id="nav"></nav>
     <div class="grow"></div>
-    <div class="skill-hint">
-      新建、改稿交给 Agent 的 skill
-      <button id="openSkills" class="link-signal">新建 / 编辑 → 安装 skill</button>
+    <div class="rail-foot">
+      <button id="openRemote" class="remote-btn" type="button"><span id="remoteDot" class="dot"></span><span id="remoteText">设备连接</span></button>
+      <button id="openSkills" class="rail-tool" type="button">✦ AI 写稿 Skill</button>
     </div>
-    <button id="openRemote" class="remote-btn"><span id="remoteDot" class="dot"></span><span id="remoteText">设备连接 · 关</span></button>
-    <button id="addRoot" class="link-paper">+ 添加稿库目录</button>
-    <button id="installDemo" class="link-paper rail-gap" hidden>+ 安装示例稿</button>
-    <button id="addRemoteRoot" class="link-paper rail-gap">+ 添加远端目录（SSH）</button>
   </aside>
 
   <main>
@@ -29,23 +28,21 @@
       <h1>稿库</h1>
       <div id="count" class="mono muted"></div>
     </header>
-    <div class="search"><input id="q" type="text" placeholder="搜索标题" spellcheck="false"><span class="mono muted">⌘F</span></div>
+    <div class="search"><input id="q" type="text" placeholder="搜索演示稿或教材标题…" spellcheck="false"><span class="mono muted">⌘F</span></div>
     <div id="list"></div>
     <aside id="preview" hidden>
       <div class="pv-head">
         <div class="pv-titles"><div id="pvTitle" class="pv-title"></div><div id="pvMeta" class="pv-meta mono muted"></div></div>
-        <button id="pvClose" class="link-ink" title="收起预览">收起</button>
+        <button id="pvClose" class="icon-close" type="button" title="收起预览">✕</button>
       </div>
       <div class="pv-hero"><img id="pvImg" alt=""><div id="pvState" class="pv-state"></div></div>
       <ol id="pvList" class="pv-list"></ol>
     </aside>
     <footer id="bar">
-      <div id="status"></div>
-      <button id="togglePreview" class="link-paper">预览</button>
-      <button id="reveal" class="link-paper">在 Finder 中显示</button>
-      <button id="openPlaySetup" class="link-paper">光标与屏幕</button>
-      <button id="shareTablet" class="link-paper">设备连接</button>
-      <button id="play" class="play">开始放映　⏎</button>
+      <div id="status" title="点击调整屏幕分配与投屏光标"></div>
+      <button id="togglePreview" class="link-paper" type="button" hidden>显示预览</button>
+      <button id="openPlaySetup" class="link-paper" type="button" title="投屏光标与多屏幕分配">放映设置</button>
+      <button id="play" class="play" type="button">开始放映　⏎</button>
     </footer>
   </main>
 </div>
@@ -54,28 +51,25 @@
   <div class="sheet pointer-sheet">
     <div class="sheet-head">
       <div>
-        <h2>投屏光标</h2>
-        <p class="muted">鼠标移入演讲者画面时，观众屏幕会看到这个光标。</p>
+        <h2>放映设置</h2>
+        <p class="muted">配置双屏分配与投屏光标样式，设置会自动记住。</p>
       </div>
-      <button id="closePlaySetup" class="link-ink">取消 Esc</button>
+      <button id="closePlaySetup" class="link-ink" type="button">关闭 Esc</button>
     </div>
     <section>
-      <div class="pointer-heading"><span>选择样式</span><span><span id="pointerDeck" class="mono muted"></span><button id="pointerMore" class="link-ink pointer-more" type="button">展开全部</button></span></div>
-      <div id="pointerStyles" class="pointer-styles"></div>
-    </section>
-    <section>
-      <div class="pointer-heading"><span>放映布局</span><span class="muted">选择观众屏，演讲者视图会自动避开</span></div>
+      <div class="pointer-heading"><span>屏幕分配</span><span class="muted">选择观众屏，演讲者视图会自动避开</span></div>
       <div class="play-targets">
         <label>观众视图<select id="audienceTarget" class="field"></select></label>
         <label>演讲者视图<select id="presenterTarget" class="field"></select></label>
       </div>
     </section>
     <section>
-      <div class="pointer-heading"><span>光标大小</span><span class="muted">小号适合日常投屏</span></div>
+      <div class="pointer-heading"><span>投屏光标样式</span><span><span id="pointerDeck" class="mono muted"></span><button id="pointerMore" class="link-ink pointer-more" type="button">展开全部</button></span></div>
+      <div id="pointerStyles" class="pointer-styles"></div>
       <div id="pointerSizes" class="pointer-sizes"></div>
     </section>
     <div class="pointer-actions">
-      <span class="muted small">设置会自动记住；日常直接点底栏「开始放映」即可一键开播</span>
+      <span class="muted small">放映中也可按 K 键随时切换光标</span>
       <div class="pointer-btns">
         <button id="savePlaySetup" class="link-ink" type="button">仅保存</button>
         <button id="confirmPlay" class="play" type="button">保存并放映　⏎</button>
@@ -85,41 +79,64 @@
 </div>
 
 <div id="pvZoom" class="modal zoom" hidden>
-  <button id="zPrev" class="zbtn" title="上一页 ←">‹</button>
+  <button id="zPrev" class="zbtn" type="button" title="上一页 ←">‹</button>
   <figure>
     <img id="zImg" alt="">
     <figcaption><span id="zCap" class="mono"></span><span class="mono muted"> · ← → 翻页 · 回车从本页放映 · 空格 / Esc 关闭</span><button id="zPlay" class="play small-btn zplay" type="button">从本页放映　⏎</button></figcaption>
   </figure>
-  <button id="zNext" class="zbtn" title="下一页 →">›</button>
-  <button id="zClose" class="link-paper zclose">关闭 Esc</button>
+  <button id="zNext" class="zbtn" type="button" title="下一页 →">›</button>
+  <button id="zClose" class="link-paper zclose" type="button">关闭 Esc</button>
 </div>
 
 <div id="addRemote" class="modal" hidden>
   <div class="sheet narrow">
     <div class="sheet-head">
       <div>
-        <h2>添加远端目录</h2>
-        <p class="muted">稿子在另一台 Linux / Mac 上时，填这台机器的 SSH 登录信息。放映和导出前会自动同步到本机。</p>
+        <h2>添加稿库目录</h2>
+        <p class="muted">登记存放课件的本机文件夹，或通过 SSH 挂载远端服务器上的课件目录。</p>
       </div>
-      <button id="closeAddRemote" class="link-ink">关闭 Esc</button>
+      <button id="closeAddRemote" class="link-ink" type="button">关闭 Esc</button>
     </div>
-    <section>
+
+    <div class="source-tabs" role="tablist">
+      <button id="srcTabLocal" class="src-tab on" type="button">本机文件夹</button>
+      <button id="srcTabSsh" class="src-tab" type="button">远端目录 (SSH)</button>
+    </div>
+
+    <div id="srcPaneLocal" class="src-pane">
+      <div class="local-pick-card">
+        <div>
+          <div class="strong">选择本机文件夹</div>
+          <p class="muted small">自动扫描目录内最多 4 层的全部课件（含 index.html + notes.js）。</p>
+        </div>
+        <button id="addRoot" class="play small-btn" type="button">选择文件夹…</button>
+      </div>
+      <div id="demoRestoreBox" class="local-pick-card subtle" hidden>
+        <div>
+          <div class="strong">恢复内置示例稿</div>
+          <p class="muted small">重新安装《欢迎使用 DeckStage》示例课件到稿库。</p>
+        </div>
+        <button id="installDemo" class="link-ink" type="button">恢复示例</button>
+      </div>
+    </div>
+
+    <div id="srcPaneSsh" class="src-pane" hidden>
       <div id="savedConns" class="chips" hidden></div>
       <div id="savedRemoteDirs" class="saved-remote-dirs" hidden>
-        <div class="label ink">已登记的远端目录 · 点一下可复用</div>
+        <div class="label ink">已登记的远端目录 · 点一下复用</div>
         <div id="remoteDirChips" class="chips"></div>
       </div>
       <div class="grid2">
-        <label>主机地址<input id="rHost" class="field" type="text" placeholder="192.168.1.20 或 dev.example.com" spellcheck="false" autocomplete="off"></label>
+        <label>主机地址<input id="rHost" class="field" type="text" placeholder="192.168.1.20 或 ~/.ssh/config 别名" spellcheck="false" autocomplete="off"></label>
         <label>端口<input id="rPort" class="field" type="text" placeholder="22" spellcheck="false" autocomplete="off"></label>
         <label>用户名<input id="rUser" class="field" type="text" placeholder="root" spellcheck="false" autocomplete="off"></label>
         <label>密码<input id="rPass" class="field" type="password" placeholder="留空则用密钥登录" autocomplete="off"></label>
         <label class="full">远端目录<input id="rPath" class="field" type="text" placeholder="/data/decks 或 ~/decks" spellcheck="false" autocomplete="off"></label>
       </div>
-      <p class="muted small">连接信息会保存在本机。以后同一台主机只需要换“远端目录”，不用重复填写 SSH 信息；已登记的目录也可以直接点选复用。密码加密后落盘（防明文，防不了能读你用户目录的人）。主机写 ~/.ssh/config 里的别名也行，此时用户名、端口、密钥按那份配置走。</p>
+      <p class="muted small">连接信息加密保存在本机，放映和导出前自动通过 rsync 增量同步。</p>
       <div id="remoteMsg" class="form-msg"></div>
-    </section>
-    <div class="actions"><button id="submitRemote" class="play small-btn">连接并添加</button></div>
+      <div class="actions"><button id="submitRemote" class="play small-btn" type="button">连接并添加</button></div>
+    </div>
   </div>
 </div>
 
@@ -127,20 +144,19 @@
   <div class="sheet">
     <div class="sheet-head">
       <div>
-        <h2>新建与编辑</h2>
-        <p class="muted">稿子由 Agent 用 deck-html skill 生成和修改，DeckStage 只负责放映，这里不提供编辑界面。</p>
+        <h2>AI 写稿 Skill</h2>
+        <p class="muted">演示稿与 3D 交互教材由 Agent 使用 deck-html skill 生成和修改，DeckStage 负责专业放映。</p>
       </div>
-      <button id="closeSkills" class="link-ink">关闭 Esc</button>
+      <button id="closeSkills" class="link-ink" type="button">关闭 Esc</button>
     </div>
     <section>
       <div class="row-head"><span class="label ink">01 · SKILLS 目录</span>
-        <span><button id="revealSkill" class="link-ink">在 Finder 中显示</button><button id="copyPath" class="link-ink">复制路径</button></span>
+        <span><button id="revealSkill" class="link-ink" type="button">打开目录</button><button id="copyPath" class="link-ink" type="button">复制路径</button></span>
       </div>
       <div id="skillPath" class="skill-path"></div>
-      <p class="muted small">把整个 deck-html 目录装进你的 Agent 的 skills 目录即可。</p>
     </section>
     <section class="grow-col">
-      <div class="row-head"><span class="label ink">02 · 安装提示词</span><button id="copyPrompt" class="play small-btn">复制提示词</button></div>
+      <div class="row-head"><span class="label ink">02 · 一键安装提示词</span><button id="copyPrompt" class="play small-btn" type="button">复制提示词</button></div>
       <pre id="prompt"></pre>
     </section>
     <div id="agents" class="agents"></div>
@@ -152,50 +168,49 @@
     <div class="sheet-head">
       <div>
         <h2>设备连接</h2>
-        <p class="muted">Mac 保持开启即可。手机、访客或平板连同一个 Wi-Fi，首次配对后会记住这台电脑；平板之后可直接选这里的任意课件放映。</p>
+        <p class="muted">手机遥控、听众访客同屏、平板 HDMI 独立放映共用同一局域网入口，首次配对后自动记住这台电脑。</p>
       </div>
-      <button id="closeRemote" class="link-ink">关闭 Esc</button>
+      <button id="closeRemote" class="link-ink" type="button">关闭 Esc</button>
     </div>
     <div class="remote-body">
       <div class="qr-col">
         <div class="qr-tabs" role="tablist">
           <button id="qrTabRemote" class="qr-tab on" type="button">讲者遥控</button>
           <button id="qrTabVisitor" class="qr-tab" type="button">访客同屏</button>
-          <button id="qrTabTablet" class="qr-tab" type="button">平板独立放映</button>
+          <button id="qrTabTablet" class="qr-tab" type="button">平板放映</button>
         </div>
         <div id="qrBox" class="qr-box"><img id="qr" alt="连接二维码"></div>
         <div id="qrCaption" class="mono muted tiny">讲者扫码 · 翻页与看台词</div>
       </div>
       <div class="info-col">
         <div class="row-head">
-          <div><div class="strong">允许局域网连接</div><div class="muted small">已配对设备持久保留，Mac 重启后仍可连接</div></div>
-          <button id="remoteToggle" class="switch" aria-label="开关设备连接"></button>
+          <div><div class="strong">允许局域网连接</div><div class="muted small">已配对设备持久保留，Mac 重启后仍可直连</div></div>
+          <button id="remoteToggle" class="switch" type="button" aria-label="开关设备连接"></button>
         </div>
         <div id="remoteOn">
           <section id="shareNow" hidden>
-            <div class="row-head"><span class="label ink">设备正在放映</span><button id="stopShare" class="link-ink">结束放映</button></div>
+            <div class="row-head"><span class="label ink">平板正在独立放映</span><button id="stopShare" class="link-ink" type="button">结束放映</button></div>
             <div id="shareNowTitle" class="share-now-title"></div>
           </section>
           <section>
             <span class="label ink">PAIRING CODE · 新设备配对码</span>
             <div id="pairCode" class="code"></div>
             <div id="hostSelectRow" class="url-row" hidden>
-              <span class="mono muted url-text">局域网网卡（二维码与链接跟随切换）</span>
+              <span class="mono muted url-text">局域网网卡</span>
               <select id="remoteHostSelect" class="host-select" aria-label="选择局域网网卡地址"></select>
             </div>
-            <div class="url-row"><span id="remoteUrl" class="mono muted url-text"></span><button id="copyUrl" class="link-ink">复制遥控地址</button></div>
-            <div id="visitorRow" class="url-row" hidden><span id="visitorUrl" class="mono muted url-text"></span><button id="copyVisitorUrl" class="link-ink">复制访客链接</button></div>
-            <div id="tabletRow" class="url-row" hidden><span id="tabletUrl" class="mono muted url-text"></span><button id="copyTabletUrl" class="link-ink">复制平板链接</button></div>
+            <div class="url-row"><span id="remoteUrl" class="mono muted url-text"></span><button id="copyUrl" class="link-ink" type="button">复制地址</button></div>
+            <div id="visitorRow" class="url-row" hidden><span id="visitorUrl" class="mono muted url-text"></span><button id="copyVisitorUrl" class="link-ink" type="button">复制链接</button></div>
+            <div id="tabletRow" class="url-row" hidden><span id="tabletUrl" class="mono muted url-text"></span><button id="copyTabletUrl" class="link-ink" type="button">复制链接</button></div>
           </section>
           <section>
-            <div class="row-head"><span class="label ink">已配对设备</span><button id="resetPair" class="link-ink">清空配对</button></div>
+            <div class="row-head"><span class="label ink">已配对设备</span><button id="resetPair" class="link-ink" type="button">清空配对</button></div>
             <div id="devices"></div>
           </section>
         </div>
-        <p id="remoteOff" class="muted small">关闭后局域网设备无法访问这台 Mac；下次启动仍保持关闭。</p>
+        <p id="remoteOff" class="muted small">关闭后局域网设备无法访问这台电脑；下次启动仍保持关闭。</p>
       </div>
     </div>
-    <p class="muted small">局域网内是明文 HTTP，只在可信的 Wi-Fi 下使用。</p>
   </div>
 </div>
 

@@ -125,7 +125,11 @@ const PV_CSS = `
 #ps-split:hover::before, #ps-split.drag::before { background: rgba(255,82,36,.5); }
 #ps-split:hover::after, #ps-split.drag::after { background: #FF5224; height: 46px; box-shadow: 0 0 10px rgba(255,82,36,.5); }
 #ps-right { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #111218; }
-#ps-right #pvBody { font-size: calc(var(--ps-font, 19) * 1px) !important; }
+#ps-notes-hd { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 10px 18px 4px; font: 600 10.5px "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: .12em; color: #6E6E7A; }
+#ps-notes-hd .fbtns { display: inline-flex; gap: 4px; }
+#ps-notes-hd button { height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.035); color: #A1A1AA; font: 600 11px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; cursor: pointer; }
+#ps-notes-hd button:hover { color: #FFFFFF; background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.2); }
+#ps-right #pvBody { font-size: calc(var(--ps-font, 19) * 1px) !important; padding-top: 12px !important; }
 #ps-ix { flex: none; max-height: 184px; overflow-y: auto; padding: 11px 18px; border-top: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.025); }
 #ps-ix[hidden] { display: none !important; }
 #ps-ix .ix-hd { display: flex; justify-content: space-between; align-items: center; font: 600 11px "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: .06em; color: #FF6B42; margin-bottom: 6px; }
@@ -182,6 +186,13 @@ const PV_CSS = `
 #ps-ptr .ptr-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 0 12px; }
 #ps-ptr .ptr-sz { height: 30px; border-radius: 7px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.03); color: #A1A1AA; font: 600 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; cursor: pointer; }
 #ps-ptr .ptr-sz.on { background: #FF5224; border-color: #FF5224; color: #FFFFFF; }
+#ps-dev { position: absolute; z-index: 125; left: 260px; bottom: 12px; width: 252px; display: none; flex-direction: column; gap: 3px; padding: 6px; border-radius: 13px; background: rgba(18,19,26,.96); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 20px 56px rgba(0,0,0,.72); }
+#ps-dev.on { display: flex; }
+#ps-dev button { height: 34px; padding: 0 11px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: #D4D4D8; font: 500 12.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; display: flex; align-items: center; justify-content: space-between; cursor: pointer; text-align: left; }
+#ps-dev button:hover { background: rgba(255,255,255,.07); color: #FFFFFF; }
+#ps-dev button.on { background: rgba(255,82,36,.18); border-color: rgba(255,82,36,.42); color: #FFFFFF; }
+#ps-dev button.corner { background: rgba(63,217,168,.12); border-color: rgba(63,217,168,.35); color: #6EE7B7; }
+#ps-dev kbd { padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.08); font: 600 10.5px "SF Mono", ui-monospace, Menlo, monospace; opacity: .8; }
 #ps-hud { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 120; padding: 7px 16px; border-radius: 999px; background: rgba(18,19,26,.92); backdrop-filter: blur(10px); border: 1px solid rgba(255,82,36,.5); box-shadow: 0 10px 28px rgba(0,0,0,.5); color: #F5F3EE; font: 500 12.5px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; opacity: 0; pointer-events: none; transition: opacity .15s; white-space: nowrap; }
 #ps-hud.on { opacity: 1; }
 #ps-toc { position: absolute; z-index: 110; left: 16px; top: 14px; bottom: 10px; width: min(312px, 72%); display: none; flex-direction: column; border-radius: 14px; background: rgba(18,19,26,.95); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 16px 44px rgba(0,0,0,.6); overflow: hidden; }
@@ -245,8 +256,10 @@ function initPresenter(styleEl) {
   const hint = el('div', 'ps-hint');
   const help = el('div', 'ps-help');
   const ptrBox = el('div', 'ps-ptr');
+  const devBox = el('div', 'ps-dev');
   const splitter = el('div', 'ps-split');
   const right = el('div', 'ps-right');
+  const notesHd = el('div', 'ps-notes-hd');
   const ixBox = el('div', 'ps-ix');
   ixBox.hidden = true;
   const next = el('div', 'ps-next');
@@ -263,9 +276,9 @@ function initPresenter(styleEl) {
   const nextNb = mkNb();
   next.append(prevNb.nb, nextNb.nb);
   box.appendChild(inkCanvas);
-  area.append(box, toc, ptrBox, help, hud);
+  area.append(box, toc, ptrBox, devBox, help, hud);
   left.append(area, bar, hint);
-  right.append(body, ixBox, next);
+  right.append(notesHd, body, ixBox, next);
   main.append(left, splitter, right);
   pv.insertBefore(main, pvMain);
 
@@ -293,7 +306,9 @@ function initPresenter(styleEl) {
     pv.style.setProperty('--ps-split', String(split));
     pv.style.setProperty('--ps-font', String(font));
     pv.classList.toggle('lay-stage', layout === 'stage');
-    layoutBtn.firstChild.textContent = '布局 · ' + (layout === 'custom' ? '自定义' : LAYOUTS.find((l) => l.id === layout).name);
+    const layoutName = layout === 'custom' ? '自定义' : LAYOUTS.find((l) => l.id === layout).name;
+    layoutBtn.firstChild.textContent = '布局';
+    layoutBtn.title = `切换布局（当前：${layoutName}，按 L）`;
     fit();
   };
 
@@ -322,17 +337,24 @@ function initPresenter(styleEl) {
     hudTimer = setTimeout(() => hud.classList.remove('on'), 1600);
   };
   const tocBtn = btn('目录', 'G', () => toggleToc());
-  const layoutBtn = btn('', 'L', () => cycleLayout());
+  const layoutBtn = btn('布局', 'L', () => cycleLayout());
   const ptrBtn = btn('光标', 'K', () => togglePtr());
   const penBtn = btn('画笔', 'E', () => togglePen());
   const clearBtn = btn('清除', 'C', () => clearInk());
+  clearBtn.hidden = true;
   const sp = el('div', null, 'sp');
-  const fontDn = btn('A-', '-', () => setFont(font - 1));
-  const fontUp = btn('A+', '+', () => setFont(font + 1));
-  const helpBtn = btn('帮助', '?', () => toggleHelp());
+  const fontDn = btn('A−', '', () => setFont(font - 1));
+  const fontUp = btn('A+', '', () => setFont(font + 1));
+  const notesTitle = el('span');
+  notesTitle.textContent = 'SPEAKER NOTES';
+  const fontBox = el('div', null, 'fbtns');
+  fontBox.append(fontDn, fontUp);
+  notesHd.append(notesTitle, fontBox);
+  const helpBtn = btn('', '?', () => toggleHelp());
+  helpBtn.title = '全部快捷键（?）';
 
-  // 二维码开关：未提前在稿库开启时，点击也会自动启动局域网服务并展示二维码
-  const remoteQr = addQrLayer('stage-remote-qr', '手机控制', '扫码后可翻页、跳页、黑屏和调整台词字号<br>按 R 或再次点击“手机控制”即可收起');
+  // 二维码开关：合并为单个「多端扫码」入口，避免底栏堆满按钮
+  const remoteQr = addQrLayer('stage-remote-qr', '手机控制', '扫码后可翻页、跳页、黑屏和调整台词字号<br>按 R 或再次点击即可收起');
   const tabletQr = addQrLayer('stage-tablet-qr', '平板放映', '用 DeckStage App 扫码，平板直接运行本机真实舞台<br>课程、iframe、互动和发卡都走这台 Mac');
   let remoteEnabled = false;
   let visitorCount = 0;
@@ -340,18 +362,31 @@ function initPresenter(styleEl) {
   let visitorQrMode = 'off'; // 'off' | 'full' | 'corner'
   let liveInteractions = [];
 
-  const updateRemoteButtons = () => {
-    remoteBtn.firstChild.textContent = remoteEnabled
-      ? (remoteCount ? `手机控制 · ${remoteCount} 台` : '手机控制 · 已开启')
-      : '手机控制';
-    remoteBtn.title = '显示/隐藏手机控制二维码（R），未开启时自动启动';
+  function toggleDevMenu(force) {
+    const on = force == null ? !devBox.classList.contains('on') : !!force;
+    devBox.classList.toggle('on', on);
+    syncOverlay();
+  }
 
-    const suffix = remoteEnabled ? ` · ${visitorCount} 人` : '';
-    const modeLabel = visitorQrMode === 'full' ? ' · 大图' : visitorQrMode === 'corner' ? ' · 角标' : suffix;
-    visitorBtn.firstChild.textContent = '访客入口' + modeLabel;
+  const remoteBtn = btn('手机遥控', 'R', () => { toggleDevMenu(false); toggleRemoteQr(); });
+  const visitorBtn = btn('访客同屏', 'V', () => { toggleDevMenu(false); cycleVisitorQr(); });
+  const tabletBtn = btn('平板放映', 'T', () => { toggleDevMenu(false); toggleTabletQr(); });
+  devBox.append(remoteBtn, visitorBtn, tabletBtn);
+  const devBtn = btn('多端扫码', '', () => toggleDevMenu());
+
+  const updateRemoteButtons = () => {
+    remoteBtn.firstChild.textContent = remoteEnabled && remoteCount ? `手机遥控 (${remoteCount})` : '手机遥控';
+    const modeLabel = visitorQrMode === 'full' ? ' · 大图' : visitorQrMode === 'corner' ? ' · 角标' : (remoteEnabled && visitorCount ? ` (${visitorCount})` : '');
+    visitorBtn.firstChild.textContent = '访客同屏' + modeLabel;
     visitorBtn.classList.toggle('on', visitorQrMode === 'full');
     visitorBtn.classList.toggle('corner', visitorQrMode === 'corner');
-    visitorBtn.title = '切换访客二维码：全屏大图 → 右下角角标 → 关闭（V）';
+
+    const totalOnline = remoteCount + visitorCount;
+    const anyQr = remoteQr.classList.contains('on') || tabletQr.classList.contains('on') || visitorQrMode !== 'off';
+    devBtn.firstChild.textContent = remoteEnabled && totalOnline ? `多端 · ${totalOnline}` : '多端扫码';
+    devBtn.classList.toggle('on', remoteQr.classList.contains('on') || tabletQr.classList.contains('on') || visitorQrMode === 'full');
+    devBtn.classList.toggle('corner', !remoteQr.classList.contains('on') && !tabletQr.classList.contains('on') && visitorQrMode === 'corner');
+    devBtn.title = anyQr ? '多端二维码已开启（R 手机 / V 访客 / T 平板）' : '手机遥控 (R) · 访客同屏 (V) · 平板放映 (T)';
   };
 
   const toggleRemoteQr = (force) => {
@@ -379,10 +414,7 @@ function initPresenter(styleEl) {
     ipcRenderer.send('stage:visitor-qr', nextMode);
   };
 
-  const remoteBtn = btn('手机控制', 'R', () => toggleRemoteQr());
-  const visitorBtn = btn('访客入口', 'V', () => cycleVisitorQr());
-  const tabletBtn = btn('平板放映', 'T', () => toggleTabletQr());
-  bar.append(tocBtn, layoutBtn, ptrBtn, penBtn, clearBtn, helpBtn, remoteBtn, visitorBtn, tabletBtn, sp, fontDn, fontUp);
+  bar.append(tocBtn, layoutBtn, ptrBtn, penBtn, clearBtn, devBtn, sp, helpBtn);
 
   // ---- 现场互动结果面板（仅在当前页声明了 data-interaction 时显示） ----
   const renderInteractions = () => {
@@ -435,12 +467,14 @@ function initPresenter(styleEl) {
     if (data && data.qr) remoteQr.querySelector('img').src = data.qr;
     remoteQr.classList.toggle('on', on);
     remoteBtn.classList.toggle('on', on);
+    updateRemoteButtons();
   });
   ipcRenderer.on('stage:tablet-qr', (_e, data) => {
     const on = !!(data && typeof data === 'object' ? data.on : data);
     if (data && data.qr) tabletQr.querySelector('img').src = data.qr;
     tabletQr.classList.toggle('on', on);
     tabletBtn.classList.toggle('on', on);
+    updateRemoteButtons();
   });
   ipcRenderer.on('stage:visitor-qr-state', (_e, data) => {
     if (data && data.mode) { visitorQrMode = data.mode; updateRemoteButtons(); }
@@ -464,7 +498,7 @@ function initPresenter(styleEl) {
   ipcRenderer.send('stage:remote-status-get');
 
   // ---- 操作指引 ----
-  const HINT_IDLE = [['F', '全屏/窗口'], ['D', '换屏'], ['B', '黑屏'], ['P', '回到本窗'], ['G', '目录'], ['K', '光标'], ['R', '手机控制'], ['V', '访客二维码'], ['T', '平板放映'], ['?', '全部快捷键']];
+  const HINT_IDLE = [['F', '全屏'], ['D', '换屏'], ['B', '黑屏'], ['Shift+拖动', '划线'], ['数字+⏎', '跳页'], ['R/V/T', '扫码']];
   let tocOpen = false;
   let subframeTyping = false;
 
@@ -508,9 +542,10 @@ function initPresenter(styleEl) {
     help.classList.toggle('on', on);
     syncOverlay();
   }
-  function syncOverlay() { ipcRenderer.send('stage:overlay', tocOpen || help.classList.contains('on') || ptrBox.classList.contains('on')); }
+  function syncOverlay() { ipcRenderer.send('stage:overlay', tocOpen || help.classList.contains('on') || ptrBox.classList.contains('on') || devBox.classList.contains('on')); }
   ipcRenderer.on('stage:close-overlay', () => {
     if (help.classList.contains('on')) toggleHelp(false);
+    else if (devBox.classList.contains('on')) toggleDevMenu(false);
     else if (ptrBox.classList.contains('on')) togglePtr(false);
     else if (tocOpen) toggleToc(false);
   });
@@ -757,7 +792,7 @@ function initPresenter(styleEl) {
     const p = pending;
     pending = null;
     emitRemote({ k: 'm', x: p.pos[0], y: p.pos[1] });
-    if (p.pts.length && drawing) { ink.add(drawing.id, p.pts); emitRemote({ k: 's', id: drawing.id, pts: p.pts }); }
+    if (p.pts.length && drawing) { ink.add(drawing.id, p.pts); emitRemote({ k: 's', id: drawing.id, pts: p.pts }); clearBtn.hidden = false; }
   };
   const queue = (pos, pt) => {
     pending = pending || { pos, pts: [] };
@@ -830,10 +865,11 @@ function initPresenter(styleEl) {
   function togglePen(force) {
     pen = force == null ? !pen : !!force;
     penBtn.classList.toggle('on', pen);
+    clearBtn.hidden = !pen;
     syncPenLayer();
     say(pen ? '画笔 开 · 拖动划线' : '画笔 关');
   }
-  function clearInk() { emit({ k: 'c' }); }
+  function clearInk() { emit({ k: 'c' }); if (!pen) clearBtn.hidden = true; }
 
   // ---- 翻页检测：清笔迹、更新目录、预览与互动面板 ----
   let lastIdx = -2;
