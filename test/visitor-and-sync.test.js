@@ -401,3 +401,127 @@ test('applyIframeSync 同源重放点击与滚动，跨域透传 postMessage 与
   assert.equal(posted.length, 1);
   assert.equal(posted[0].__dsReplay, 1);
 });
+
+test('3D 状态同步走独立 d3 op 并按模型索引去重，禁止通用 data-sync 覆盖 WebGL 容器与联动图表', () => {
+  const attrs = new Map();
+  const syncNodeAttrs = new Map();
+  const syncNode = {
+    nodeType: 1,
+    tagName: 'I',
+    className: 'd3-sync-state',
+    attributes: [],
+    getAttribute(k) { return syncNodeAttrs.has(k) ? syncNodeAttrs.get(k) : null; },
+    setAttribute(k, v) { syncNodeAttrs.set(k, String(v)); },
+    hasAttribute(k) { return syncNodeAttrs.has(k); },
+    removeAttribute(k) { syncNodeAttrs.delete(k); }
+  };
+  const canvas = {
+    nodeType: 1,
+    tagName: 'CANVAS',
+    className: 'd3-canvas',
+    styleSet: 0,
+    setAttribute() { this.styleSet += 1; },
+    removeAttribute() { this.styleSet += 1; }
+  };
+  const d3Root = {
+    nodeType: 1,
+    tagName: 'DIV',
+    className: 'deck-3d theme-paper',
+    innerHTML: 'ORIGINAL_WEBGL',
+    attributes: [{ name: 'data-3d', value: 'kinematics' }],
+    childNodes: [canvas, syncNode],
+    getAttribute(k) {
+      if (k === 'data-3d') return 'kinematics';
+      if (k === 'class') return this.className;
+      return attrs.has(k) ? attrs.get(k) : null;
+    },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    hasAttribute(k) { return k === 'data-3d' || attrs.has(k); },
+    removeAttribute(k) { attrs.delete(k); },
+    querySelector(sel) { return sel === '.d3-sync-state' ? syncNode : null; }
+  };
+  canvas.parentNode = d3Root;
+  syncNode.parentNode = d3Root;
+
+  const chartBox = {
+    nodeType: 1,
+    tagName: 'DIV',
+    innerHTML: '<svg id="live"></svg>',
+    attributes: [{ name: 'data-3d-chart', value: 'kinematics' }],
+    childNodes: [],
+    hasAttribute(k) { return k === 'data-3d-chart'; },
+    getAttribute(k) { return k === 'data-3d-chart' ? 'kinematics' : null; },
+    setAttribute() {},
+    removeAttribute() {}
+  };
+  const siblingBtn = {
+    nodeType: 1,
+    tagName: 'BUTTON',
+    className: 'plain',
+    innerHTML: '旧按钮',
+    attributes: [{ name: 'class', value: 'plain' }],
+    childNodes: [],
+    hasAttribute() { return false; },
+    getAttribute(k) { return k === 'class' ? this.className : null; },
+    setAttribute(k, v) { if (k === 'class') this.className = v; },
+    removeAttribute() {}
+  };
+  const zone = {
+    nodeType: 1,
+    tagName: 'DIV',
+    childNodes: [d3Root, chartBox, siblingBtn],
+    innerHTML: 'ZONE_ORIGINAL',
+    querySelector(sel) { return sel.includes('data-3d') ? d3Root : null; },
+    querySelectorAll() { return [d3Root, canvas, syncNode, chartBox, siblingBtn]; }
+  };
+  d3Root.parentNode = zone;
+  chartBox.parentNode = zone;
+  siblingBtn.parentNode = zone;
+
+  let mirrored = false;
+  const doc = {
+    documentElement: { setAttribute(k) { if (k === 'data-mirror') mirrored = true; } },
+    querySelectorAll(sel) {
+      if (sel === '#slides [data-sync]') return [zone];
+      if (sel === '#slides [data-3d], #slides [data-scene]') return [d3Root];
+      return [];
+    }
+  };
+
+  // domSyncKey 按模型索引去重
+  assert.equal(Sync.domSyncKey({ op: 'd3', di: 0, value: '{}' }), 'd3:0');
+  assert.equal(Sync.domSyncKey({ op: 'd3', di: 1, value: '{}' }), 'd3:1');
+
+  // op: 'd3' 正确写入宿主 data-3d-s 与内部 .d3-sync-state data-s
+  const payload = JSON.stringify({ cam: { az: 24, el: 16, dist: 9.5, target: [0, 1, 0] }, params: { progress: 0.52 } });
+  Sync.applyDomSync(doc, { op: 'd3', di: 0, value: payload });
+  assert.equal(mirrored, true);
+  assert.equal(attrs.get('data-3d-s'), payload);
+  assert.equal(syncNodeAttrs.get('data-s'), payload);
+
+  // snapshotD3 能读取状态；snapshotZone 跳过 3D 根、内部节点及联动图表
+  const d3Snap = [];
+  Sync.snapshotD3(doc, (m) => d3Snap.push(m));
+  assert.deepEqual(d3Snap, [{ op: 'd3', di: 0, value: payload }]);
+
+  const zoneSnap = [];
+  Sync.snapshotZone(zone, 0, (m) => zoneSnap.push(m));
+  assert.equal(zoneSnap.length, 1);
+  assert.deepEqual(zoneSnap[0].path, [2]);
+
+  // 防御性拦截：通用 op:'html' / 'attr' 均不能破坏 3D 容器、内部节点或联动图表
+  Sync.applyDomSync(doc, { zi: 0, path: [0], op: 'html', value: '<canvas class="dead"></canvas>' });
+  Sync.applyDomSync(doc, { zi: 0, path: [0], op: 'attr', name: 'class', value: 'broken' });
+  Sync.applyDomSync(doc, { zi: 0, path: [0, 0], op: 'attr', name: 'style', value: 'left:999px' });
+  Sync.applyDomSync(doc, { zi: 0, path: [1], op: 'html', value: '<svg id="clobbered"></svg>' });
+  Sync.applyDomSync(doc, { zi: 0, path: [], op: 'html', value: 'CLOBBERED_ZONE' });
+  assert.equal(d3Root.innerHTML, 'ORIGINAL_WEBGL');
+  assert.equal(d3Root.className, 'deck-3d theme-paper');
+  assert.equal(canvas.styleSet, 0);
+  assert.equal(chartBox.innerHTML, '<svg id="live"></svg>');
+  assert.equal(zone.innerHTML, 'ZONE_ORIGINAL');
+
+  // 非 3D 同级控件依然正常同步
+  Sync.applyDomSync(doc, { zi: 0, path: [2], op: 'attr', name: 'class', value: 'plain is-on' });
+  assert.equal(siblingBtn.className, 'plain is-on');
+});

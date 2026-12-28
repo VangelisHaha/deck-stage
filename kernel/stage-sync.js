@@ -197,6 +197,58 @@
     };
   }
 
+  function hasAttr(el, name) {
+    if (!el || el.nodeType !== 1) return false;
+    if (typeof el.hasAttribute === 'function') return el.hasAttribute(name);
+    if (typeof el.getAttribute === 'function') return el.getAttribute(name) !== null && el.getAttribute(name) !== undefined;
+    return false;
+  }
+
+  function hasClass(el, cls) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.classList && typeof el.classList.contains === 'function') return el.classList.contains(cls);
+    const raw = typeof el.getAttribute === 'function' ? el.getAttribute('class') : el.className;
+    return typeof raw === 'string' && raw.split(/\s+/).includes(cls);
+  }
+
+  function findAncestor(el, pred, includeSelf) {
+    let cur = includeSelf ? el : (el && el.parentNode);
+    while (cur) {
+      if (pred(cur)) return cur;
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  function isD3Root(el) {
+    return hasAttr(el, 'data-3d') || hasAttr(el, 'data-scene') || hasClass(el, 'deck-3d');
+  }
+
+  function isD3SyncNode(el) {
+    return hasClass(el, 'd3-sync-state');
+  }
+
+  function d3RootsOf(doc) {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+    return Array.from(doc.querySelectorAll('#slides [data-3d], #slides [data-scene]'));
+  }
+
+  function closestD3Root(el, includeSelf) {
+    return findAncestor(el, isD3Root, includeSelf !== false);
+  }
+
+  function isInsideD3(el) {
+    return !!findAncestor(el, isD3Root, false);
+  }
+
+  function isInsideD3Chart(el) {
+    return !!findAncestor(el, (n) => hasAttr(n, 'data-3d-chart'), true);
+  }
+
+  function containsD3(el) {
+    return !!(el && el.nodeType === 1 && typeof el.querySelector === 'function' && el.querySelector('[data-3d], [data-scene], .deck-3d'));
+  }
+
   function syncZonesOf(doc) {
     return Array.from(doc.querySelectorAll('#slides [data-sync]'));
   }
@@ -216,19 +268,49 @@
 
   function snapshotZone(zone, zi, send) {
     zone.querySelectorAll('*').forEach((el) => {
+      if (isD3Root(el) || isInsideD3(el) || isInsideD3Chart(el)) return;
       const attrs = {};
       for (const a of el.attributes) if (syncAttr(a.name)) attrs[a.name] = a.value;
       send({ zi, path: pathOf(zone, el), op: 'attrs', attrs });
     });
   }
 
+  function snapshotD3(doc, send) {
+    d3RootsOf(doc).forEach((el, di) => {
+      let raw = typeof el.getAttribute === 'function' ? el.getAttribute('data-3d-s') : null;
+      if (!raw && typeof el.querySelector === 'function') {
+        const syncNode = el.querySelector('.d3-sync-state');
+        if (syncNode && typeof syncNode.getAttribute === 'function') raw = syncNode.getAttribute('data-s');
+      }
+      if (raw != null && raw !== '') send({ op: 'd3', di, value: String(raw) });
+    });
+  }
+
   function applyDomSync(doc, m) {
-    if (!doc || !m || typeof m !== 'object' || !Array.isArray(m.path)) return;
+    if (!doc || !m || typeof m !== 'object') return;
+    if (m.op === 'd3') {
+      if (typeof m.di !== 'number') return;
+      doc.documentElement.setAttribute('data-mirror', '');
+      const d3Root = d3RootsOf(doc)[m.di];
+      if (!d3Root) return;
+      const val = m.value == null ? '' : String(m.value);
+      if (typeof d3Root.setAttribute === 'function') d3Root.setAttribute('data-3d-s', val);
+      const syncNode = typeof d3Root.querySelector === 'function' ? d3Root.querySelector('.d3-sync-state') : null;
+      if (syncNode && typeof syncNode.setAttribute === 'function' && syncNode.getAttribute('data-s') !== val) {
+        syncNode.setAttribute('data-s', val);
+      }
+      return;
+    }
+    if (!Array.isArray(m.path)) return;
     doc.documentElement.setAttribute('data-mirror', '');
     const z = syncZonesOf(doc)[m.zi];
     if (!z) return;
     const n = nodeAt(z, m.path);
     if (!n) return;
+    // 防御性拦截：禁止通用 data-sync 覆盖 WebGL 3D 容器或联动图表内部节点
+    if (isInsideD3(n) || isInsideD3Chart(n)) return;
+    if (m.op === 'html' && (isD3Root(n) || containsD3(n))) return;
+    if ((m.op === 'attr' || m.op === 'attrs') && isD3Root(n)) return;
     if (m.op === 'attr') {
       if (m.value === null) n.removeAttribute(m.name);
       else n.setAttribute(m.name, m.value);
@@ -243,7 +325,9 @@
   }
 
   function domSyncKey(m) {
-    if (!m || !Array.isArray(m.path)) return '';
+    if (!m || typeof m !== 'object') return '';
+    if (m.op === 'd3' && typeof m.di === 'number') return `d3:${m.di}`;
+    if (!Array.isArray(m.path)) return '';
     return `${m.zi}:${m.path.join('.')}:${m.op}:${m.name || ''}`;
   }
 
@@ -430,9 +514,17 @@
     makeInk,
     makeHoverMirror,
     syncZonesOf,
+    isD3Root,
+    isD3SyncNode,
+    d3RootsOf,
+    closestD3Root,
+    isInsideD3,
+    isInsideD3Chart,
+    containsD3,
     pathOf,
     nodeAt,
     snapshotZone,
+    snapshotD3,
     applyDomSync,
     domSyncKey,
     applyLbSync,

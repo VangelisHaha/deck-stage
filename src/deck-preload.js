@@ -995,8 +995,21 @@ function watchSyncZones() {
     const send = (m) => ipcRenderer.send('stage:dom-sync', m);
     new MutationObserver((records) => {
       const list = Sync.syncZonesOf(document);
-      if (!list.length) return;
+      let d3Roots = null;
       for (const r of records) {
+        if (r.type === 'attributes' && Sync.isD3SyncNode(r.target) && r.attributeName === 'data-s') {
+          const root = Sync.closestD3Root(r.target, false);
+          if (root) {
+            if (!d3Roots) d3Roots = Sync.d3RootsOf(document);
+            const di = d3Roots.indexOf(root);
+            if (di >= 0) send({ op: 'd3', di, value: r.target.getAttribute('data-s') });
+          }
+          continue;
+        }
+        // 3D 容器与联动图表内部 DOM 不走通用 data-sync，避免覆盖 WebGL canvas 或刷爆 IPC
+        if (Sync.isInsideD3(r.target) || Sync.isInsideD3Chart(r.target)) continue;
+        if (Sync.isD3Root(r.target)) continue;
+        if (!list.length) continue;
         const zi = list.findIndex((z) => z.contains(r.target));
         if (zi < 0) continue;
         const z = list[zi];
@@ -1006,12 +1019,16 @@ function watchSyncZones() {
         } else if (r.type === 'characterData') {
           send({ zi, path: Sync.pathOf(z, r.target), op: 'text', value: r.target.data });
         } else if (r.type === 'childList' && r.target.nodeType === 1) {
+          if (Sync.containsD3(r.target)) continue;
           if (r.target.querySelector && r.target.querySelector('iframe')) continue;
           send({ zi, path: Sync.pathOf(z, r.target), op: 'html', value: r.target.innerHTML });
         }
       }
     }).observe(document.documentElement, { subtree: true, attributes: true, characterData: true, childList: true });
-    ipcRenderer.on('stage:dom-sync-hello', () => Sync.syncZonesOf(document).forEach((z, zi) => Sync.snapshotZone(z, zi, send)));
+    ipcRenderer.on('stage:dom-sync-hello', () => {
+      Sync.syncZonesOf(document).forEach((z, zi) => Sync.snapshotZone(z, zi, send));
+      Sync.snapshotD3(document, send);
+    });
   } else {
     ipcRenderer.on('stage:dom-sync', (_e, m) => Sync.applyDomSync(document, m));
     ipcRenderer.send('stage:dom-sync-ready');

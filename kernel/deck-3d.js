@@ -426,11 +426,14 @@
       var scope = ctx.el.closest('.slide') || document;
       var charts = scope.querySelectorAll('[data-3d-chart="kinematics"]');
       if (!charts.length) return;
+      var sig = tNow.toFixed(2) + '|' + yNow.toFixed(2) + '|' + vyNow.toFixed(1) + '|' + (theme.isLight ? 'L' : 'D');
       charts.forEach(function (box) {
-        var W = 400, Hc = 148, L = 42, R = 14, Tp = 14, Bt = 24;
+        if (box.__d3ChartSig === sig) return;
+        box.__d3ChartSig = sig;
+        var W = 400, Hc = 160, L = 42, R = 14, Tp = 26, Bt = 22;
         var pw = W - L - R, ph = Hc - Tp - Bt;
         var sx = function (tv) { return L + (tv / T) * pw; };
-        var syY = function (yv) { return Tp + (1 - (yv / (Hmax * 1.12))) * (ph * 0.46); };
+        var syY = function (yv) { return Tp + (1 - (yv / (Hmax * 1.12))) * (ph * 0.44); };
         var syV = function (vv) { return Tp + ph * 0.56 + (1 - (vv + vy0) / (2 * vy0)) * (ph * 0.42); };
         var yPts = [], vPts = [], areaPts = [];
         for (var i = 0; i <= 40; i++) {
@@ -466,8 +469,8 @@
           + '<path d="' + areaPts.join('') + '" fill="rgba(63,217,168,0.22)" stroke="none"/>'
           + '<path d="' + vPts.join('') + '" fill="none" stroke="#3FD9A8" stroke-width="2"/>'
           + '<circle cx="' + sx(tNow).toFixed(1) + '" cy="' + syV(vyNow).toFixed(1) + '" r="4" fill="#3FD9A8"/>'
-          + '<text x="' + (L - 6) + '" y="' + (Tp + 10) + '" fill="' + txtCol + '" font-size="10.5" font-family="monospace" text-anchor="end">y(m)</text>'
-          + '<text x="' + (L + 6) + '" y="' + (Tp + 11) + '" fill="' + strokeSec + '" font-size="10.5" font-family="monospace">切线斜率 vᵧ = ' + vyNow.toFixed(1) + ' m/s</text>'
+          + '<text x="' + (L - 6) + '" y="' + (Tp + 14) + '" fill="' + txtCol + '" font-size="10.5" font-family="monospace" text-anchor="end">y(m)</text>'
+          + '<text x="' + (L + 6) + '" y="14" fill="' + strokeSec + '" font-size="10.5" font-family="monospace">切线斜率 vᵧ = ' + vyNow.toFixed(1) + ' m/s</text>'
           + '<text x="' + (L - 6) + '" y="' + (Tp + ph * 0.65).toFixed(1) + '" fill="' + txtCol + '" font-size="10.5" font-family="monospace" text-anchor="end">vᵧ</text>'
           + '<text x="' + (L + 6) + '" y="' + (Hc - 8) + '" fill="#3FD9A8" font-size="10.5" font-family="monospace">阴影积分面积 Δy = ' + yNow.toFixed(2) + ' m</text>'
           + '<text x="' + (W - R) + '" y="' + (Hc - 8) + '" fill="' + txtCol + '" font-size="10.5" font-family="monospace" text-anchor="end">t = ' + tNow.toFixed(2) + ' s</text>'
@@ -1287,7 +1290,9 @@
   }
 
   function isMirrorDoc() {
-    return document.documentElement.hasAttribute('data-mirror') || /[?&]visitor\b/.test(location.search);
+    return document.documentElement.hasAttribute('data-mirror')
+      || /[?&]visitor\b/.test(location.search)
+      || !!(document.body && document.body.classList.contains('stage-audience'));
   }
 
   function mountOne(el) {
@@ -1510,10 +1515,7 @@
       curCam.target = state.cam.target.slice();
     }
 
-    // 监听观众屏 / 访客屏镜像同步属性变化
-    new MutationObserver(function () {
-      if (!isMirrorDoc()) return;
-      var raw = syncNode.getAttribute('data-s');
+    function applySyncPayload(raw) {
       if (!raw) return;
       try {
         var parsed = JSON.parse(raw);
@@ -1522,7 +1524,28 @@
         refreshHud();
         dirty = true;
       } catch (e) {}
-    }).observe(syncNode, { attributes: true, attributeFilter: ['data-s'] });
+    }
+
+    // 挂载前若已收到镜像状态（如 Three.js 异步加载期间到达），先立即对齐初始相机与参数
+    if (isMirrorDoc()) {
+      var initialSync = el.getAttribute('data-3d-s') || syncNode.getAttribute('data-s');
+      if (initialSync) applySyncPayload(initialSync);
+    }
+
+    // 监听观众屏 / 访客屏镜像同步属性变化（支持宿主 data-3d-s 与内部 .d3-sync-state data-s）
+    var syncObserver = new MutationObserver(function (records) {
+      if (!isMirrorDoc()) return;
+      for (var i = records.length - 1; i >= 0; i--) {
+        var r = records[i];
+        var raw = r.target === el ? el.getAttribute('data-3d-s') : syncNode.getAttribute('data-s');
+        if (raw) {
+          applySyncPayload(raw);
+          break;
+        }
+      }
+    });
+    syncObserver.observe(syncNode, { attributes: true, attributeFilter: ['data-s'] });
+    syncObserver.observe(el, { attributes: true, attributeFilter: ['data-3d-s'] });
 
     // 鼠标拖拽旋转视角 & 点击 Raycaster 拾取部件
     var drag = null;
